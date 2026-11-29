@@ -31,4 +31,4 @@ jobs:
           fi
 
       - name: voffice-agent bereitstellen
-        run: supabase functions deploy voffice-agent --project-ref "$PROJECT_REF" --no-verify-jwt --use-api
+        run: supabase functions deploy voffice-agent --project-ref "$PROJECT_REF" --no-verify-jwt --use-api --yes
