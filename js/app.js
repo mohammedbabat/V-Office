@@ -299,8 +299,8 @@
     }
     if (r.id === "meeting") {
       const aktiv = state.aufgaben.filter(t => t.Status !== "Erledigt").length;
-      tische = `<a class="platz meetingtisch" href="#/aufgaben"><div class="tisch gross">🗂️</div>
-        <div class="pname">${aktiv} aktive Aufgaben</div><div class="prolle">Alle Aufgaben ansehen</div></a>`;
+      tische = `<a class="platz meetingtisch" href="#/meeting"><div class="tisch gross">🎙️</div>
+        <div class="pname">Meeting starten</div><div class="prolle">${aktiv} aktive Aufgaben</div></a>`;
     }
     const farbe = (agents[0] && agents[0].farbe) || (menschen[0] && menschen[0].farbe) || "#94a3b8";
     return `<div class="raum" style="--c:${farbe}"><div class="tuer"><span>${r.icon}</span> ${r.name}</div><div class="boden">${tische}</div></div>`;
@@ -321,7 +321,7 @@
         status: { cls: st.cls, text: st.txt.replace(/<[^>]+>/g, "").replace("arbeitet ", "arbeitet …").trim() } });
     }
     const farbe = (agents[0] && agents[0].farbe) || (menschen[0] && menschen[0].farbe) || "#94a3b8";
-    const meeting = r.id === "meeting" ? { text: state.aufgaben.filter(t => t.Status !== "Erledigt").length + " aktive Aufgaben", href: "#/aufgaben" } : null;
+    const meeting = r.id === "meeting" ? { text: "🎙️ Meeting starten", href: "#/meeting" } : null;
     return { id: r.id, name: r.name, icon: r.icon, farbe, plaetze, meeting };
   }
 
@@ -597,6 +597,133 @@
     bindTaskButtons();
   };
 
+  // ---------- Meeting-Raum: sprechen, zuhören, Protokoll ----------
+  const STIMME = { leitung: ["w", 1.0], sales: ["w", 1.12], marketing: ["m", 0.95], buchhaltung: ["w", 1.2], projekt: ["m", 0.85], support: ["m", 1.05] };
+  const meet = { vorlesen: true, freihand: false, rec: null, hoert: false };
+  try { meet.vorlesen = localStorage.getItem("vo_vorlesen") !== "0"; } catch (e) {}
+  const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+
+  function deStimmen() {
+    const v = (window.speechSynthesis ? speechSynthesis.getVoices() : []).filter(x => /^de/i.test(x.lang));
+    const w = v.filter(x => /hedda|katja|anna|petra|marlene|vicki|helena|female|frau|seraphina|amala|louisa/i.test(x.name));
+    const m = v.filter(x => /stefan|conrad|markus|yannick|hans|male|mann|florian|killian/i.test(x.name));
+    return { w: w.length ? w : v, m: m.length ? m : v };
+  }
+  function sprich(teile) {
+    return new Promise(res => {
+      if (!meet.vorlesen || !window.speechSynthesis || !teile.length) return res();
+      speechSynthesis.cancel();
+      setTimeout(res, 15000 + teile.reduce((n, t) => n + t.text.length, 0) * 90); // Sicherheitsnetz, falls der Browser kein Ende meldet
+      const st = deStimmen();
+      teile.forEach((t, i) => {
+        const [g, pitch] = STIMME[t.agent] || ["w", 1];
+        const u = new SpeechSynthesisUtterance(t.text.replace(/[*#_`>|]/g, ""));
+        u.lang = "de-DE"; u.rate = 1.05; u.pitch = pitch;
+        const liste = st[g]; if (liste.length) u.voice = liste[Object.keys(STIMME).indexOf(t.agent) % liste.length] || liste[0];
+        u.onstart = () => document.querySelectorAll(".msg.spricht").forEach(e => e.classList.remove("spricht")) || document.querySelector(`.msg[data-sp="${t.key}"]`)?.classList.add("spricht");
+        if (i === teile.length - 1) u.onend = u.onerror = () => { document.querySelectorAll(".msg.spricht").forEach(e => e.classList.remove("spricht")); res(); };
+        speechSynthesis.speak(u);
+      });
+    });
+  }
+  const sprecher = inhalt => { const m = /^\[\[(\w+)\]\]\s*/.exec(inhalt || ""); return m ? { id: m[1], text: inhalt.slice(m[0].length) } : { id: "leitung", text: inhalt }; };
+
+  views.meeting = async () => {
+    const verlauf = (await listItems(LISTS.chat)).filter(m => m.Agent === "meeting").sort((x, y) => x.erstellt.localeCompare(y.erstellt)).slice(-60);
+    state.meet = verlauf;
+    let teiln; try { teiln = JSON.parse(localStorage.getItem("vo_meet_tn") || "null"); } catch (e) {}
+    teiln = teiln || window.VO_AGENTS.map(a => a.id);
+    return `
+      <section class="chatwrap">
+        <div class="bar"><h3>🎙️ Meeting-Raum</h3>
+          <div class="tact"><button class="btn sm" id="mVorlesen">${meet.vorlesen ? "🔊 Vorlesen an" : "🔇 Vorlesen aus"}</button>
+          <button class="btn sm" id="mProto">📋 Protokoll &amp; Aufgaben</button><button class="btn sm ghost" id="mEnde">Meeting beenden</button></div></div>
+        <div class="teiln">${window.VO_AGENTS.map(a => `<label class="tn"><input type="checkbox" value="${a.id}" ${teiln.includes(a.id) ? "checked" : ""}>${avatar(a)} ${a.name}</label>`).join("")}</div>
+        <div id="chat" class="chat">
+          ${verlauf.map(m => { if (m.Rolle === "user") return `<div class="msg user">${esc(m.Inhalt)}</div>`;
+            const sp = sprecher(m.Inhalt), a = window.VO_agentById(sp.id);
+            return `<div class="msg assistant meet" data-sp="${m.id}"><div class="wer">${avatar(a)} <b>${a.name}</b> <small>${a.rolle}</small></div>${md(sp.text)}</div>`; }).join("")
+            || `<p class="muted">Sag oder schreib, worum es geht – z. B. „Wie gewinnen wir diesen Monat drei neue Microsoft-365-Kunden?“ Clara moderiert, das Team antwortet.</p>`}
+        </div>
+        <div class="row">
+          ${SR ? `<button class="btn mic" id="mMic" title="Sprechen">🎤</button>` : ""}
+          <textarea id="msg" rows="2" placeholder="${SR ? "Auf 🎤 tippen und sprechen – oder schreiben …" : "Schreiben – oder diktieren: Windows-Taste + H (Handy: Mikrofon auf der Tastatur)"}"></textarea>
+          <button class="btn pri" id="senden">Senden</button></div>
+        ${SR ? `<label class="muted klein"><input type="checkbox" id="mFrei" ${meet.freihand ? "checked" : ""}> Freihand: nach den Antworten automatisch wieder zuhören</label>` : `<p class="muted klein">Dein Browser kann nicht selbst zuhören (z. B. Firefox). Diktieren geht mit Windows-Taste + H; in Edge/Chrome erscheint hier ein 🎤-Knopf.</p>`}
+      </section>`;
+  };
+
+  views.meeting.bind = () => {
+    const chat = $("#chat"); chat.scrollTop = chat.scrollHeight;
+    const teilnehmer = () => [...document.querySelectorAll(".teiln input:checked")].map(i => i.value);
+    document.querySelectorAll(".teiln input").forEach(i => i.onchange = () => { try { localStorage.setItem("vo_meet_tn", JSON.stringify(teilnehmer())); } catch (e) {} });
+    $("#mVorlesen").onclick = () => { meet.vorlesen = !meet.vorlesen; try { localStorage.setItem("vo_vorlesen", meet.vorlesen ? "1" : "0"); } catch (e) {} if (!meet.vorlesen && window.speechSynthesis) speechSynthesis.cancel(); $("#mVorlesen").textContent = meet.vorlesen ? "🔊 Vorlesen an" : "🔇 Vorlesen aus"; };
+    if ($("#mFrei")) $("#mFrei").onchange = e => meet.freihand = e.target.checked;
+
+    const zuhoeren = () => {
+      if (!SR || meet.hoert) return;
+      const r = new SR(); meet.rec = r; r.lang = "de-DE"; r.interimResults = true; r.continuous = false;
+      const basis = $("#msg").value ? $("#msg").value + " " : "";
+      r.onresult = e => { $("#msg").value = basis + [...e.results].map(x => x[0].transcript).join(" "); };
+      r.onstart = () => { meet.hoert = true; $("#mMic")?.classList.add("an"); };
+      r.onend = () => { meet.hoert = false; $("#mMic")?.classList.remove("an"); if ($("#msg") && $("#msg").value.trim()) senden(); };
+      r.onerror = ev => { meet.hoert = false; $("#mMic")?.classList.remove("an"); if (ev.error === "not-allowed") toast("Mikrofon nicht erlaubt – bitte im Browser freigeben.", true); };
+      r.start();
+    };
+    if ($("#mMic")) $("#mMic").onclick = () => { if (meet.hoert) meet.rec.stop(); else { if (window.speechSynthesis) speechSynthesis.cancel(); zuhoeren(); } };
+
+    const senden = async () => {
+      const text = $("#msg").value.trim(); if (!text) return;
+      const tn = teilnehmer(); if (!tn.length) return toast("Bitte mindestens einen Teilnehmer auswählen", true);
+      $("#msg").value = ""; $("#senden").disabled = true;
+      chat.insertAdjacentHTML("beforeend", `<div class="msg user">${esc(text)}</div><div class="msg assistant typing">Das Team überlegt …</div>`);
+      chat.scrollTop = chat.scrollHeight;
+      try {
+        const runde = window.VO_AGENTS.filter(a => tn.includes(a.id)).map(a => `- ${a.id} = ${a.name}, ${a.rolle}: ${a.kurz}`).join("\n");
+        const bisher = state.meet.slice(-30).map(m => m.Rolle === "user" ? `Mohammed: ${m.Inhalt}` : (sp => `${window.VO_agentById(sp.id).name}: ${sp.text}`)(sprecher(m.Inhalt))).join("\n");
+        const antwort = await askAgent(Object.assign({}, window.VO_agentById("leitung"), { web: false }), [{ role: "user", content:
+          `Wir sind in einem gesprochenen Teammeeting. Du moderierst als Clara.\nTeilnehmer:\n${runde}\n\nBisheriger Verlauf:\n${bisher || "(Start)"}\n\nChef (${state.me.name}) sagt jetzt: "${text}"\n\n` +
+          `Lass 1–4 passende Teilnehmer antworten (nur die, die wirklich etwas beitragen; Clara darf zusammenfassen oder nachfragen). Jeder spricht wie in einem echten Meeting: natürlich, 1–3 kurze Sätze, keine Listen, keine Tabellen, keine Markdown-Zeichen. ` +
+          `Bleibt bei Fakten aus dem Firmenwissen, nichts erfinden. Antworte NUR mit JSON: [{"agent":"id","text":"..."}]` }], 1500);
+        const teile = JSON.parse(antwort.slice(antwort.indexOf("["), antwort.lastIndexOf("]") + 1)).filter(t => t && t.text);
+        await addItem(LISTS.chat, { Title: "meeting " + new Date().toISOString(), Agent: "meeting", Rolle: "user", Inhalt: text });
+        const neu = [];
+        for (const t of teile) {
+          const id = window.VO_agentById(t.agent).id;
+          const r = await addItem(LISTS.chat, { Title: "meeting " + new Date().toISOString(), Agent: "meeting", Rolle: "assistant", Inhalt: `[[${id}]] ${t.text}` });
+          neu.push({ agent: id, text: t.text, key: r && r.id });
+        }
+        await render();
+        await sprich(neu);
+        if (meet.freihand && location.hash.startsWith("#/meeting")) setTimeout(() => $("#mMic") && zuhoeren(), 300);
+      } catch (e) {
+        toast(e.message, true); $(".typing")?.remove(); $("#msg").value = text; $("#senden").disabled = false;
+      }
+    };
+    $("#senden").onclick = senden;
+    $("#msg").onkeydown = e => { if (e.key === "Enter" && e.ctrlKey) senden(); };
+
+    $("#mProto").onclick = async () => {
+      if (!state.meet.length) return toast("Noch nichts besprochen", true);
+      const b = $("#mProto"); b.disabled = true; b.textContent = "Clara schreibt Protokoll …";
+      try {
+        const verlauf = state.meet.map(m => m.Rolle === "user" ? `${state.me.name}: ${m.Inhalt}` : (sp => `${window.VO_agentById(sp.id).name}: ${sp.text}`)(sprecher(m.Inhalt))).join("\n");
+        const proto = await askAgent(window.VO_agentById("leitung"), [{ role: "user", content:
+          `Schreibe ein kurzes Meeting-Protokoll (Datum, Teilnehmer, Ergebnisse, Entscheidungen, offene Fragen) und eine Tabelle "Aufgaben" mit Wer | Was | Bis.\n\nVerlauf:\n${verlauf}` }], 3000);
+        await addItem(LISTS.chat, { Title: "leitung " + new Date().toISOString(), Agent: "leitung", Rolle: "assistant", Inhalt: "# Meeting-Protokoll\n\n" + proto });
+        const n = await aufgabenAnlegen("Meeting vom " + new Date().toLocaleDateString("de-DE"), proto);
+        toast(`Protokoll bei Clara gespeichert, ${n} Aufgaben angelegt`);
+        location.hash = "#/aufgaben";
+      } catch (e) { toast(e.message, true); b.disabled = false; b.textContent = "📋 Protokoll & Aufgaben"; }
+    };
+    $("#mEnde").onclick = async () => {
+      if (!confirm("Meeting beenden und Verlauf leeren? (Vorher ggf. Protokoll erstellen.)")) return;
+      if (window.speechSynthesis) speechSynthesis.cancel();
+      for (const m of state.meet) await delItem(LISTS.chat, m.id);
+      render();
+    };
+  };
+
   views.wissen = async () => `
     <section><h3>Firmenwissen</h3>
       <p class="muted">Alles hier lesen alle KI-Mitarbeiter bei jeder Aufgabe mit: Leistungen, Preise, Tonfall, Regeln, Kunden-Typen.</p>
@@ -630,6 +757,7 @@
     document.querySelectorAll("nav a").forEach(a => a.classList.toggle("act", a.getAttribute("href").startsWith("#/" + view)));
     const main = $("#view");
     if (state.cleanup3d) { try { state.cleanup3d(); } catch (e) {} state.cleanup3d = null; }
+    if (view !== "meeting" && window.speechSynthesis) speechSynthesis.cancel();
     try {
       main.innerHTML = await v(param);
       v.bind && v.bind(param);

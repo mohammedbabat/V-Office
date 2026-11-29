@@ -109,3 +109,14 @@ a.platz:hover { background:rgba(109,40,217,.08); transform:translateY(-2px); }
 .btab td:nth-child(2), .btab td:nth-child(3) { width:80px; } .btab td:nth-child(4) { width:100px; }
 .r { text-align:right; } .warn { color:#b45309; }
 .tblwrap { overflow-x:auto; }
+
+/* ---------- Meeting-Raum ---------- */
+.teiln { display:flex; flex-wrap:wrap; gap:8px; margin-bottom:10px; }
+.tn { display:flex; align-items:center; gap:6px; background:#fff; border:1px solid var(--rand); border-radius:30px; padding:3px 10px 3px 4px; font-size:14px; cursor:pointer; }
+.tn .ava { width:28px; height:28px; font-size:14px; } .tn input { width:auto; }
+.msg.meet .wer { display:flex; align-items:center; gap:6px; margin-bottom:4px; white-space:normal; }
+.msg.meet .wer .ava { width:26px; height:26px; font-size:13px; } .msg.meet .wer small { color:var(--muted); }
+.msg.spricht { outline:3px solid var(--orange); box-shadow:0 0 0 6px rgba(249,115,22,.15); }
+.btn.mic { font-size:22px; width:56px; } .btn.mic.an { background:#dc2626; color:#fff; border-color:#dc2626; animation:puls 1.2s infinite; }
+@keyframes puls { 50% { box-shadow:0 0 0 8px rgba(220,38,38,.2); } }
+label.klein { display:flex; align-items:center; gap:6px; margin-top:8px; } label.klein input { width:auto; }
