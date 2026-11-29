@@ -74,10 +74,13 @@ Deno.serve(async (req) => {
 
   // 3) Claude aufrufen (mit Websuche, falls gewünscht; bei Nicht-Unterstützung schrittweise ohne)
   let stufe = body.web ? 0 : 2;
+  const webFehler: string[] = [];
   let res = await claude(system, messages, maxTokens, stufe);
-  while (!res.ok && res.status === 400 && stufe < 2 && /tool|beta|web_/i.test(JSON.stringify(res.data))) {
+  while (!res.ok && stufe < 2 && res.status >= 400 && res.status < 500) {
+    const grund = res.data?.error?.message || String(res.status);
+    webFehler.push(`Stufe ${stufe}: ${grund}`);
+    console.log("V-Office: Werkzeug-Stufe " + (stufe + 1) + " wegen: " + grund);
     stufe++;
-    console.log("V-Office: Werkzeug-Stufe " + stufe + " wegen: " + res.data?.error?.message);
     res = await claude(system, messages, maxTokens, stufe);
   }
 
@@ -120,5 +123,6 @@ Deno.serve(async (req) => {
   }
 
   console.log(`V-Office: ${mail} · ${usageIn} in / ${usageOut} out · Websuchen: ${suchen} · Stufe ${stufe}`);
-  return antwort({ text, usage: { input_tokens: usageIn, output_tokens: usageOut, web_searches: suchen }, web: stufe < 2 });
+  return antwort({ text, usage: { input_tokens: usageIn, output_tokens: usageOut, web_searches: suchen },
+    version: 3, web_angefragt: !!body.web, web: stufe < 2, stufe, web_fehler: webFehler.join(" | ") });
 });

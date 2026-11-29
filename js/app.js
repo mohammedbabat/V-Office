@@ -92,6 +92,12 @@
     }
     const data = await res.json().catch(() => ({}));
     if (!res.ok) throw new Error(data.error || ("Agent-Fehler " + res.status));
+    if (agent.web) {
+      if (data.version === undefined) toast("Hinweis: Die KI-Funktion in Supabase ist veraltet – bitte 'supabase functions deploy voffice-agent' erneut ausführen.", true);
+      else if (!data.web) toast("Hinweis: " + agent.name + " hatte kein Internet. Grund: " + (data.web_fehler || "unbekannt"), true);
+      else if (data.stufe === 1) toast(agent.name + " hatte nur Websuche (kein Seitenabruf): " + (data.web_fehler || ""), true);
+      else toast("🌐 " + agent.name + " hat im Internet recherchiert (" + (data.usage?.web_searches || 0) + " Suchen)");
+    }
     return data.text;
   }
 
@@ -99,7 +105,7 @@
   function toast(msg, err) {
     const t = $("#toast");
     t.textContent = msg; t.className = "toast show" + (err ? " err" : "");
-    clearTimeout(t._t); t._t = setTimeout(() => t.className = "toast", 3500);
+    clearTimeout(t._t); t._t = setTimeout(() => t.className = "toast", err ? 12000 : 4000);
   }
   const badge = s => `<span class="badge st-${esc(s).replace(/\s/g, "")}">${esc(s)}</span>`;
   const avatar = a => `<span class="ava" style="background:${a.farbe}">${a.icon}</span>`;
