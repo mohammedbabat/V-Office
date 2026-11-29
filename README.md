@@ -36,6 +36,11 @@ supabase secrets set --project-ref kystliugkxbhcnftfpxr \
 API-Schlüssel: console.anthropic.com → API Keys. Dort ein **monatliches Ausgabenlimit** setzen.
 `--no-verify-jwt` ist richtig: Die Funktion prüft selbst den Microsoft-Login und die Benutzerliste.
 
+### Automatische Bereitstellung (GitHub Actions)
+Änderungen unter `supabase/functions/` werden automatisch nach Supabase deployt (`.github/workflows/deploy-supabase.yml`).
+Einmalig nötig: Repo → Settings → Secrets and variables → Actions → **New repository secret** `SUPABASE_ACCESS_TOKEN` (Supabase → Account → Access Tokens).
+Manuell starten: Repo → Actions → „Supabase-Funktion bereitstellen“ → Run workflow.
+
 ### 4. Web-App veröffentlichen
 1. `js/config.js` ausfüllen (`tenantId`, `clientId` der SPA-App).
 2. Neues GitHub-Repo `V-Office` → Dateien hochladen → Settings → Pages → Branch `main`.
