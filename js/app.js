@@ -74,11 +74,17 @@
   }
 
   async function askAgent(agent, messages, maxTokens) {
-    const res = await fetch(C.agentEndpoint, {
-      method: "POST",
-      headers: { Authorization: "Bearer " + await token(), "Content-Type": "application/json" },
-      body: JSON.stringify({ system: systemPrompt(agent), messages, max_tokens: maxTokens || 4000 })
-    });
+    const tok = await token();
+    let res;
+    try {
+      res = await fetch(C.agentEndpoint, {
+        method: "POST",
+        headers: { Authorization: "Bearer " + tok, "Content-Type": "application/json" },
+        body: JSON.stringify({ system: systemPrompt(agent), messages, max_tokens: maxTokens || 4000 })
+      });
+    } catch (e) {
+      throw new Error("KI nicht erreichbar – ist die Supabase-Funktion 'voffice-agent' bereitgestellt und VO_ORIGIN richtig gesetzt?");
+    }
     const data = await res.json().catch(() => ({}));
     if (!res.ok) throw new Error(data.error || ("Agent-Fehler " + res.status));
     return data.text;
