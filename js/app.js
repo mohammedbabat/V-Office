@@ -1,0 +1,409 @@
+// V-Office – Hauptlogik (Login, SharePoint, KI-Mitarbeiter, Ansichten)
+(function () {
+  const C = window.VO_CONFIG;
+  const SCOPES = ["User.Read", "Sites.ReadWrite.All"];
+  const LISTS = { aufgaben: "VO_Aufgaben", chat: "VO_Chat", wissen: "VO_Wissen" };
+  const STATUS = ["Offen", "In Arbeit", "Zur Freigabe", "Erledigt", "Abgelehnt"];
+
+  const state = { me: null, account: null, siteId: null, aufgaben: [], wissen: [], busy: {} };
+  const $ = (s, r = document) => r.querySelector(s);
+  const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+
+  // ---------- Login (MSAL) ----------
+  const msal = new msalLib.PublicClientApplication({
+    auth: { clientId: C.clientId, authority: "https://login.microsoftonline.com/" + C.tenantId, redirectUri: C.redirectUri },
+    cache: { cacheLocation: "localStorage" }
+  });
+
+  async function token() {
+    try {
+      const r = await msal.acquireTokenSilent({ scopes: SCOPES, account: state.account });
+      return r.accessToken;
+    } catch (e) {
+      await msal.acquireTokenRedirect({ scopes: SCOPES, account: state.account });
+      throw e;
+    }
+  }
+
+  // ---------- Microsoft Graph / SharePoint ----------
+  async function graph(path, opt = {}) {
+    const res = await fetch("https://graph.microsoft.com/v1.0" + path, {
+      method: opt.method || "GET",
+      headers: { Authorization: "Bearer " + await token(), "Content-Type": "application/json" },
+      body: opt.body ? JSON.stringify(opt.body) : undefined
+    });
+    if (!res.ok) throw new Error("Graph " + res.status + ": " + await res.text());
+    return res.status === 204 ? null : res.json();
+  }
+
+  async function siteId() {
+    if (!state.siteId) state.siteId = (await graph(`/sites/${C.spHost}:${C.spSitePath}`)).id;
+    return state.siteId;
+  }
+
+  async function listItems(list) {
+    let url = `/sites/${await siteId()}/lists/${list}/items?expand=fields&$top=999`, out = [];
+    while (url) {
+      const r = await graph(url);
+      out = out.concat(r.value.map(i => Object.assign({ id: i.id, erstellt: i.createdDateTime }, i.fields)));
+      url = r["@odata.nextLink"] ? r["@odata.nextLink"].replace("https://graph.microsoft.com/v1.0", "") : null;
+    }
+    return out;
+  }
+  const addItem = async (list, fields) => graph(`/sites/${await siteId()}/lists/${list}/items`, { method: "POST", body: { fields } });
+  const updItem = async (list, id, fields) => graph(`/sites/${await siteId()}/lists/${list}/items/${id}/fields`, { method: "PATCH", body: fields });
+  const delItem = async (list, id) => graph(`/sites/${await siteId()}/lists/${list}/items/${id}`, { method: "DELETE" });
+
+  // ---------- KI-Mitarbeiter ----------
+  function systemPrompt(agent) {
+    const wissen = state.wissen.map(w => `### ${w.Title}${w.Bereich ? " (" + w.Bereich + ")" : ""}\n${w.Inhalt || ""}`).join("\n\n");
+    return `${window.VO_BASIS_PROMPT}\n\nDein Name: ${agent.name}. ${agent.prompt}\n\nHeutiges Datum: ${new Date().toLocaleDateString("de-DE")}\n\n## Firmenwissen\n${wissen || "(noch leer)"}`;
+  }
+
+  async function askAgent(agent, messages, maxTokens) {
+    const res = await fetch(C.agentEndpoint, {
+      method: "POST",
+      headers: { Authorization: "Bearer " + await token(), "Content-Type": "application/json" },
+      body: JSON.stringify({ system: systemPrompt(agent), messages, max_tokens: maxTokens || 4000 })
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(data.error || ("Agent-Fehler " + res.status));
+    return data.text;
+  }
+
+  // ---------- Hilfen ----------
+  function toast(msg, err) {
+    const t = $("#toast");
+    t.textContent = msg; t.className = "toast show" + (err ? " err" : "");
+    clearTimeout(t._t); t._t = setTimeout(() => t.className = "toast", 3500);
+  }
+  const badge = s => `<span class="badge st-${esc(s).replace(/\s/g, "")}">${esc(s)}</span>`;
+  const avatar = a => `<span class="ava" style="background:${a.farbe}">${a.icon}</span>`;
+  function md(text) {
+    // sehr einfache Markdown-Darstellung (Überschriften, fett, Listen, Tabellen)
+    let h = esc(text);
+    h = h.replace(/^### (.*)$/gm, "<h4>$1</h4>").replace(/^## (.*)$/gm, "<h3>$1</h3>").replace(/^# (.*)$/gm, "<h3>$1</h3>");
+    h = h.replace(/\*\*(.+?)\*\*/g, "<b>$1</b>");
+    h = h.replace(/((?:^\|.*\|\s*$\n?)+)/gm, block => {
+      const rows = block.trim().split("\n").filter(r => !/^\|\s*:?-{2,}/.test(r));
+      return "<table>" + rows.map((r, i) => "<tr>" + r.replace(/^\||\|$/g, "").split("|").map(c => i ? `<td>${c.trim()}</td>` : `<th>${c.trim()}</th>`).join("") + "</tr>").join("") + "</table>\n";
+    });
+    h = h.replace(/^(?:- |\* )(.*)$/gm, "<li>$1</li>").replace(/<\/li>\n/g, "</li>").replace(/<\/(h3|h4|table)>\n/g, "</$1>");
+    return `<div class="md">${h}</div>`;
+  }
+  async function reload() {
+    [state.aufgaben, state.wissen] = await Promise.all([listItems(LISTS.aufgaben), listItems(LISTS.wissen)]);
+  }
+
+  // ---------- Ansichten ----------
+  const views = {};
+
+  // ---------- Menschen & Freigaben ----------
+  const canApprove = t => state.me.leitet.includes("*") || state.me.leitet.includes(t.Agent);
+  function freigeberText(t) {
+    const leiter = window.VO_TEAM.filter(p => p.leitet.includes(t.Agent));
+    return (leiter.length ? leiter : window.VO_TEAM.filter(p => p.leitet.includes("*"))).map(p => p.name).join(" / ");
+  }
+  const initialen = p => `<span class="ava mensch" style="background:${p.farbe}">${esc(p.name.slice(0, 1))}</span>`;
+
+  function agentStatus(a) {
+    const meine = state.aufgaben.filter(t => t.Agent === a.id);
+    if (meine.some(t => t.Status === "In Arbeit")) return { cls: "arbeitet", txt: "arbeitet <i class='dots'><b></b><b></b><b></b></i>" };
+    const fr = meine.filter(t => t.Status === "Zur Freigabe").length;
+    if (fr) return { cls: "wartet", txt: `${fr}× wartet auf Freigabe` };
+    const of = meine.filter(t => ["Offen", "Abgelehnt"].includes(t.Status)).length;
+    if (of) return { cls: "offen", txt: `${of} Aufgabe${of > 1 ? "n" : ""} offen` };
+    return { cls: "frei", txt: "frei ☕" };
+  }
+
+  function raum(r) {
+    const menschen = window.VO_TEAM.filter(p => p.raum === r.id);
+    const agents = r.agents.map(id => window.VO_agentById(id));
+    let tische = "";
+    for (const p of menschen) {
+      const n = state.aufgaben.filter(t => t.Status === "Zur Freigabe" && (p.leitet.includes("*") || p.leitet.includes(t.Agent))).length;
+      tische += `<div class="platz ${p.email === state.me.email ? "ich" : ""}">
+        <div class="person">${initialen(p)}</div><div class="tisch">🖥️</div>
+        <div class="pname">${esc(p.name)}${p.email === state.me.email ? " (du)" : ""}</div><div class="prolle">${esc(p.rolle)}</div>
+        <div class="status ${n ? "wartet" : "frei"}">${n ? n + " zur Freigabe" : "alles erledigt"}</div></div>`;
+    }
+    for (const a of agents) {
+      const st = agentStatus(a);
+      tische += `<a class="platz" href="#/agent/${a.id}">
+        <div class="person">${avatar(a)}<span class="ki">KI</span></div><div class="tisch">💻</div>
+        <div class="pname">${a.name}</div><div class="prolle">${a.rolle}</div>
+        <div class="status ${st.cls}">${st.txt}</div></a>`;
+    }
+    if (r.id === "meeting") {
+      const aktiv = state.aufgaben.filter(t => t.Status !== "Erledigt").length;
+      tische = `<a class="platz meetingtisch" href="#/aufgaben"><div class="tisch gross">🗂️</div>
+        <div class="pname">${aktiv} aktive Aufgaben</div><div class="prolle">Alle Aufgaben ansehen</div></a>`;
+    }
+    const farbe = (agents[0] && agents[0].farbe) || (menschen[0] && menschen[0].farbe) || "#94a3b8";
+    return `<div class="raum" style="--c:${farbe}"><div class="tuer"><span>${r.icon}</span> ${r.name}</div><div class="boden">${tische}</div></div>`;
+  }
+
+  function raumDaten(r) {
+    const menschen = window.VO_TEAM.filter(p => p.raum === r.id);
+    const agents = r.agents.map(id => window.VO_agentById(id));
+    const plaetze = [];
+    for (const p of menschen) {
+      const n = state.aufgaben.filter(t => t.Status === "Zur Freigabe" && (p.leitet.includes("*") || p.leitet.includes(t.Agent))).length;
+      plaetze.push({ typ: "mensch", name: p.name, rolle: p.rolle, farbe: p.farbe, ich: p.email === state.me.email, href: null,
+        status: n ? { cls: "wartet", text: n + " zur Freigabe" } : { cls: "frei", text: "alles erledigt" } });
+    }
+    for (const a of agents) {
+      const st = agentStatus(a);
+      plaetze.push({ typ: "ki", name: a.name, rolle: a.rolle, farbe: a.farbe, ich: false, href: "#/agent/" + a.id,
+        status: { cls: st.cls, text: st.txt.replace(/<[^>]+>/g, "").replace("arbeitet ", "arbeitet …").trim() } });
+    }
+    const farbe = (agents[0] && agents[0].farbe) || (menschen[0] && menschen[0].farbe) || "#94a3b8";
+    const meeting = r.id === "meeting" ? { text: state.aufgaben.filter(t => t.Status !== "Erledigt").length + " aktive Aufgaben", href: "#/aufgaben" } : null;
+    return { id: r.id, name: r.name, icon: r.icon, farbe, plaetze, meeting };
+  }
+
+  function ansicht() { try { return localStorage.getItem("vo_ansicht") || "3d"; } catch (e) { return "3d"; } }
+
+  views.buero = async () => {
+    const freigabe = state.aufgaben.filter(t => t.Status === "Zur Freigabe" && canApprove(t));
+    return `
+      <section class="hero">
+        <h2>Guten Tag, ${esc(state.me.name)} 👋</h2>
+        <p>${state.me.leitet.includes("*") ? "Gib Clara ein Ziel – sie verteilt die Aufgaben an das Team." : "Du bist " + esc(state.me.rolle) + ". Hier siehst du, was dein Team erledigt."}</p>
+        <div class="row">
+          <textarea id="ziel" rows="3" placeholder="z. B. Wir wollen im Dezember 3 neue Kunden für Microsoft-365-Einrichtung in Bergheim gewinnen."></textarea>
+          <button class="btn pri" id="verteilen">🧭 Auftrag verteilen</button>
+        </div>
+      </section>
+      <section><div class="bar"><h3>🏢 Dein Büro</h3>
+        <div class="umschalter"><button data-ansicht="3d" class="${ansicht() === "3d" ? "on" : ""}">3D</button><button data-ansicht="2d" class="${ansicht() === "2d" ? "on" : ""}">2D</button></div></div>
+        ${ansicht() === "3d"
+          ? `<div id="office3d" class="office3d"><p class="muted lade3d">3D-Büro wird geladen …</p><div class="hilfe3d">☝️ Ziehen = drehen · Zwei Finger/Mausrad = zoomen · Tippen auf Mitarbeiter = Chat</div></div>`
+          : `<div class="grundriss">${window.VO_RAEUME.map(raum).join("")}</div>`}
+      </section>
+      ${freigabe.length ? `<section><h3>Wartet auf deine Freigabe (${freigabe.length})</h3><div class="list">${freigabe.map(taskRow).join("")}</div></section>` : ""}`;
+  };
+  views.buero.bind = () => {
+    document.querySelectorAll("[data-ansicht]").forEach(b => b.onclick = () => {
+      try { localStorage.setItem("vo_ansicht", b.dataset.ansicht); } catch (e) {}
+      render();
+    });
+    const box3d = $("#office3d");
+    if (box3d) {
+      const starten = () => {
+        if (!document.body.contains(box3d)) return;
+        $(".lade3d", box3d)?.remove();
+        state.cleanup3d = window.VO_Office3D.render(box3d, {
+          raeume: window.VO_RAEUME.map(raumDaten),
+          onClick: href => { location.hash = href; }
+        });
+      };
+      if (window.VO_Office3D) starten();
+      else {
+        window.addEventListener("vo-3d-bereit", starten, { once: true });
+        setTimeout(() => { if (!window.VO_Office3D && document.body.contains(box3d)) box3d.innerHTML = "<p class='muted lade3d'>3D konnte nicht geladen werden – bitte 2D nutzen.</p>"; }, 8000);
+      }
+    }
+    $("#verteilen").onclick = async () => {
+      const ziel = $("#ziel").value.trim();
+      if (!ziel) return toast("Bitte ein Ziel eingeben", true);
+      const btn = $("#verteilen"); btn.disabled = true; btn.textContent = "Clara plant …";
+      try {
+        const txt = await askAgent(window.VO_agentById("leitung"), [{ role: "user", content:
+          `Ziel vom Chef: ${ziel}\n\nZerlege das Ziel in 3–8 konkrete Aufgaben für das Team. Antworte NUR mit JSON in dieser Form:\n` +
+          `[{"agent":"sales|marketing|buchhaltung|projekt|support","titel":"kurz","beschreibung":"was genau zu liefern ist","prioritaet":"Hoch|Mittel|Niedrig"}]` }]);
+        const json = JSON.parse(txt.slice(txt.indexOf("["), txt.lastIndexOf("]") + 1));
+        for (const t of json) {
+          await addItem(LISTS.aufgaben, { Title: t.titel, Agent: window.VO_agentById(t.agent).id, Beschreibung: t.beschreibung,
+            Prioritaet: ["Hoch", "Mittel", "Niedrig"].includes(t.prioritaet) ? t.prioritaet : "Mittel", Status: "Offen", Ziel: ziel });
+        }
+        toast(json.length + " Aufgaben angelegt");
+        location.hash = "#/aufgaben";
+      } catch (e) { toast(e.message, true); }
+      btn.disabled = false; btn.textContent = "🧭 Auftrag verteilen";
+    };
+    bindTaskButtons();
+  };
+
+  function taskRow(t) {
+    const a = window.VO_agentById(t.Agent);
+    return `<div class="task" data-id="${t.id}">
+      <div class="thead">${avatar(a)}<div class="tt"><b>${esc(t.Title)}</b><small>${a.name} · ${a.rolle} · Priorität ${esc(t.Prioritaet || "Mittel")} · Freigabe: ${esc(freigeberText(t))}</small></div>${badge(t.Status)}</div>
+      ${t.Beschreibung ? `<p class="desc">${esc(t.Beschreibung)}</p>` : ""}
+      ${t.Feedback ? `<p class="fb">💬 Feedback: ${esc(t.Feedback)}</p>` : ""}
+      ${t.Ergebnis ? `<details ${t.Status === "Zur Freigabe" ? "open" : ""}><summary>Ergebnis anzeigen</summary>${md(t.Ergebnis)}
+        <button class="btn sm" data-act="kopieren">📋 Kopieren</button></details>` : ""}
+      <div class="tact">
+        ${["Offen", "Abgelehnt"].includes(t.Status) ? `<button class="btn sm pri" data-act="arbeiten">▶️ ${a.name} bearbeiten lassen</button>` : ""}
+        ${t.Status === "Zur Freigabe" ? (canApprove(t) ? `<button class="btn sm ok" data-act="freigeben">✅ Freigeben</button><button class="btn sm" data-act="nacharbeit">↩️ Nacharbeiten</button>` : `<span class="muted">⏳ Freigabe durch ${esc(freigeberText(t))}</span>`) : ""}
+        <button class="btn sm ghost" data-act="loeschen">🗑️</button>
+      </div></div>`;
+  }
+
+  function bindTaskButtons() {
+    document.querySelectorAll(".task [data-act]").forEach(b => b.onclick = async () => {
+      const id = b.closest(".task").dataset.id, t = state.aufgaben.find(x => x.id === id), act = b.dataset.act;
+      try {
+        if (act === "kopieren") { await navigator.clipboard.writeText(t.Ergebnis); return toast("Kopiert"); }
+        if (act === "loeschen") { if (!confirm("Aufgabe löschen?")) return; await delItem(LISTS.aufgaben, id); }
+        if (act === "freigeben") await updItem(LISTS.aufgaben, id, { Status: "Erledigt" });
+        if (act === "nacharbeit") {
+          const fb = prompt("Was soll geändert werden?"); if (!fb) return;
+          await updItem(LISTS.aufgaben, id, { Status: "Abgelehnt", Feedback: state.me.name + ": " + fb });
+        }
+        if (act === "arbeiten") {
+          const a = window.VO_agentById(t.Agent);
+          b.disabled = true; b.textContent = a.name + " arbeitet …";
+          await updItem(LISTS.aufgaben, id, { Status: "In Arbeit" });
+          let auftrag = `Aufgabe: ${t.Title}\n\nBeschreibung: ${t.Beschreibung || "-"}`;
+          if (t.Ziel) auftrag += `\n\nÜbergeordnetes Ziel: ${t.Ziel}`;
+          if (t.Ergebnis && t.Feedback) auftrag += `\n\nDein bisheriges Ergebnis:\n${t.Ergebnis}\n\nFeedback (bitte überarbeiten):\n${t.Feedback}`;
+          auftrag += `\n\nLiefere das fertige Arbeitsergebnis. Am Ende: Abschnitt "Rückfragen" (falls nötig) und "Nächster Schritt".`;
+          try {
+            const erg = await askAgent(a, [{ role: "user", content: auftrag }], 6000);
+            await updItem(LISTS.aufgaben, id, { Status: "Zur Freigabe", Ergebnis: erg });
+            toast(a.name + " ist fertig – bitte prüfen");
+          } catch (e) { await updItem(LISTS.aufgaben, id, { Status: "Offen" }); throw e; }
+        }
+        await reload(); render();
+      } catch (e) { toast(e.message, true); render(); }
+    });
+  }
+
+  views.aufgaben = async () => {
+    const f = sessionStorage.getItem("vo_filter") || "Aktiv";
+    const liste = state.aufgaben
+      .filter(t => f === "Alle" || (f === "Aktiv" ? !["Erledigt"].includes(t.Status) : t.Status === f))
+      .sort((x, y) => ({ Hoch: 0, Mittel: 1, Niedrig: 2 }[x.Prioritaet] ?? 1) - ({ Hoch: 0, Mittel: 1, Niedrig: 2 }[y.Prioritaet] ?? 1) || (y.erstellt || "").localeCompare(x.erstellt || ""));
+    return `
+      <section><div class="bar"><h3>Aufgaben</h3>
+        <select id="filter">${["Aktiv", "Alle", ...STATUS].map(s => `<option ${s === f ? "selected" : ""}>${s}</option>`).join("")}</select></div>
+        <details class="card"><summary>➕ Neue Aufgabe direkt vergeben</summary>
+          <div class="form">
+            <input id="nTitel" placeholder="Titel">
+            <select id="nAgent">${window.VO_AGENTS.filter(a => a.id !== "leitung").map(a => `<option value="${a.id}">${a.name} – ${a.rolle}</option>`).join("")}</select>
+            <select id="nPrio"><option>Hoch</option><option selected>Mittel</option><option>Niedrig</option></select>
+            <textarea id="nBeschr" rows="3" placeholder="Was genau soll geliefert werden?"></textarea>
+            <button class="btn pri" id="nAdd">Aufgabe anlegen</button>
+          </div></details>
+        <div class="list">${liste.map(taskRow).join("") || "<p class='muted'>Keine Aufgaben.</p>"}</div>
+      </section>`;
+  };
+  views.aufgaben.bind = () => {
+    $("#filter").onchange = e => { sessionStorage.setItem("vo_filter", e.target.value); render(); };
+    $("#nAdd").onclick = async () => {
+      const titel = $("#nTitel").value.trim(); if (!titel) return toast("Titel fehlt", true);
+      try {
+        await addItem(LISTS.aufgaben, { Title: titel, Agent: $("#nAgent").value, Prioritaet: $("#nPrio").value, Beschreibung: $("#nBeschr").value, Status: "Offen" });
+        await reload(); render(); toast("Aufgabe angelegt");
+      } catch (e) { toast(e.message, true); }
+    };
+    bindTaskButtons();
+  };
+
+  views.agent = async (id) => {
+    const a = window.VO_agentById(id);
+    const verlauf = (await listItems(LISTS.chat)).filter(m => m.Agent === a.id).sort((x, y) => x.erstellt.localeCompare(y.erstellt)).slice(-40);
+    state.verlauf = verlauf;
+    const auf = state.aufgaben.filter(t => t.Agent === a.id && t.Status !== "Erledigt");
+    return `
+      <section class="chatwrap">
+        <div class="ahead big">${avatar(a)}<div><b>${a.name}</b><small>${a.rolle} – ${a.kurz}</small></div>
+          <button class="btn sm ghost" id="chatLeeren">Verlauf leeren</button></div>
+        <div id="chat" class="chat">
+          ${verlauf.map(m => `<div class="msg ${m.Rolle}">${m.Rolle === "assistant" ? md(m.Inhalt) : esc(m.Inhalt)}</div>`).join("") || `<p class="muted">Schreib ${a.name} eine Nachricht.</p>`}
+        </div>
+        <div class="row"><textarea id="msg" rows="2" placeholder="Nachricht an ${a.name} … (Strg+Enter senden)"></textarea><button class="btn pri" id="senden">Senden</button></div>
+        ${auf.length ? `<h3>Aufgaben von ${a.name}</h3><div class="list">${auf.map(taskRow).join("")}</div>` : ""}
+      </section>`;
+  };
+  views.agent.bind = (id) => {
+    const a = window.VO_agentById(id), chat = $("#chat");
+    chat.scrollTop = chat.scrollHeight;
+    const senden = async () => {
+      const text = $("#msg").value.trim(); if (!text) return;
+      $("#msg").value = ""; $("#senden").disabled = true;
+      chat.insertAdjacentHTML("beforeend", `<div class="msg user">${esc(text)}</div><div class="msg assistant typing">${a.name} schreibt …</div>`);
+      chat.scrollTop = chat.scrollHeight;
+      try {
+        const msgs = state.verlauf.map(m => ({ role: m.Rolle, content: m.Inhalt })).concat([{ role: "user", content: text }]);
+        const antwort = await askAgent(a, msgs);
+        await addItem(LISTS.chat, { Title: a.id + " " + new Date().toISOString(), Agent: a.id, Rolle: "user", Inhalt: text });
+        await addItem(LISTS.chat, { Title: a.id + " " + new Date().toISOString(), Agent: a.id, Rolle: "assistant", Inhalt: antwort });
+        render();
+      } catch (e) { toast(e.message, true); $(".typing")?.remove(); $("#senden").disabled = false; }
+    };
+    $("#senden").onclick = senden;
+    $("#msg").onkeydown = e => { if (e.key === "Enter" && e.ctrlKey) senden(); };
+    $("#chatLeeren").onclick = async () => {
+      if (!confirm("Chatverlauf mit " + a.name + " löschen?")) return;
+      for (const m of state.verlauf) await delItem(LISTS.chat, m.id);
+      render();
+    };
+    bindTaskButtons();
+  };
+
+  views.wissen = async () => `
+    <section><h3>Firmenwissen</h3>
+      <p class="muted">Alles hier lesen alle KI-Mitarbeiter bei jeder Aufgabe mit: Leistungen, Preise, Tonfall, Regeln, Kunden-Typen.</p>
+      <div class="list">${state.wissen.map(w => `
+        <div class="card wissen" data-id="${w.id}">
+          <input class="wT" value="${esc(w.Title)}"><input class="wB" value="${esc(w.Bereich || "")}" placeholder="Bereich">
+          <textarea class="wI" rows="5">${esc(w.Inhalt || "")}</textarea>
+          <div class="tact"><button class="btn sm pri" data-w="save">Speichern</button><button class="btn sm ghost" data-w="del">🗑️</button></div>
+        </div>`).join("")}</div>
+      <button class="btn" id="wNeu">➕ Eintrag hinzufügen</button>
+    </section>`;
+  views.wissen.bind = () => {
+    document.querySelectorAll("[data-w]").forEach(b => b.onclick = async () => {
+      const box = b.closest(".wissen"), id = box.dataset.id;
+      try {
+        if (b.dataset.w === "del") { if (!confirm("Eintrag löschen?")) return; await delItem(LISTS.wissen, id); }
+        else await updItem(LISTS.wissen, id, { Title: $(".wT", box).value, Bereich: $(".wB", box).value, Inhalt: $(".wI", box).value });
+        await reload(); render(); toast("Gespeichert");
+      } catch (e) { toast(e.message, true); }
+    });
+    $("#wNeu").onclick = async () => {
+      try { await addItem(LISTS.wissen, { Title: "Neuer Eintrag", Bereich: "Allgemein", Inhalt: "" }); await reload(); render(); }
+      catch (e) { toast(e.message, true); }
+    };
+  };
+
+  // ---------- Router ----------
+  async function render() {
+    const [, view = "buero", param] = (location.hash || "#/buero").split("/");
+    const v = views[view] || views.buero;
+    document.querySelectorAll("nav a").forEach(a => a.classList.toggle("act", a.getAttribute("href").startsWith("#/" + view)));
+    const main = $("#view");
+    if (state.cleanup3d) { try { state.cleanup3d(); } catch (e) {} state.cleanup3d = null; }
+    try {
+      main.innerHTML = await v(param);
+      v.bind && v.bind(param);
+    } catch (e) { main.innerHTML = `<div class="card err">Fehler: ${esc(e.message)}</div>`; }
+  }
+
+  // ---------- Start ----------
+  async function start() {
+    await msal.initialize();
+    const r = await msal.handleRedirectPromise();
+    state.account = (r && r.account) || msal.getAllAccounts()[0];
+    if (!state.account) {
+      $("#view").innerHTML = `<div class="login card"><h2>Ein-Facher V-Office</h2><p>Dein virtuelles Büro mit KI-Team.</p><button class="btn pri" id="login">Mit Microsoft anmelden</button></div>`;
+      $("#login").onclick = () => msal.loginRedirect({ scopes: SCOPES });
+      return;
+    }
+    const mail = String(state.account.username || "").toLowerCase();
+    state.me = window.VO_TEAM.find(p => p.email.toLowerCase() === mail) ||
+      { email: mail, name: (state.account.name || mail).split(" ")[0], rolle: "Gast", leitet: [], farbe: "#94a3b8" };
+    $("#user").textContent = state.me.name + " · " + state.me.rolle;
+    $("#logout").hidden = false;
+    $("#logout").onclick = () => msal.logoutRedirect({ account: state.account });
+    $("#view").innerHTML = `<p class="muted">Lade Büro …</p>`;
+    try { await reload(); } catch (e) { $("#view").innerHTML = `<div class="card err">SharePoint nicht erreichbar: ${esc(e.message)}</div>`; return; }
+    window.addEventListener("hashchange", render);
+    render();
+  }
+
+  window.EFVOffice = { _test: { md, esc } };
+  start();
+})();

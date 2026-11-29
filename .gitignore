@@ -1,0 +1,5 @@
+.DS_Store
+Thumbs.db
+*.secret
+.env
+supabase/.temp/
