@@ -100,6 +100,15 @@ a.platz:hover { background:rgba(109,40,217,.08); transform:translateY(-2px); }
 .hilfe3d { position:absolute; left:50%; bottom:10px; transform:translateX(-50%); background:rgba(31,27,46,.75); color:#fff; font-size:12px; padding:5px 12px; border-radius:20px; white-space:nowrap; pointer-events:none; }
 @media (max-width:600px) { .office3d { height:68vh; } .hilfe3d { font-size:10px; white-space:normal; width:90%; text-align:center; } }
 
+/* ---------- Chat-Aktionen & Dialog ---------- */
+.msgact { display:flex; gap:6px; flex-wrap:wrap; margin-top:8px; white-space:normal; }
+.msg.assistant .msgact .btn { background:#fff; }
+.modal { position:fixed; inset:0; background:rgba(31,27,46,.45); display:grid; place-items:center; z-index:20; padding:16px; }
+.modalbox { width:min(640px,100%); max-height:92vh; overflow:auto; display:flex; flex-direction:column; gap:10px; }
+.modalbox label { display:flex; flex-direction:column; gap:4px; font-size:14px; font-weight:600; }
+.modalbox label input, .modalbox label textarea { font-weight:400; }
+.klein { font-size:12px; }
+
 .demo{background:#f97316;color:#fff;text-align:center;padding:6px;font-size:13px}.demo button{font:inherit;margin-left:6px;border:0;border-radius:8px;padding:3px 10px;cursor:pointer}.demo button.on{background:#1f1b2e;color:#fff}</style>
   
 </head>
@@ -128,6 +137,7 @@ a.platz:hover { background:rgba(109,40,217,.08); transform:translateY(-2px); }
       async handleRedirectPromise() { let h = "m"; try { h = localStorage.getItem("vo_demo") || "m"; } catch (e) {} return { account: h === "h" ? { name: "Habiba Masoud", username: "habiba.masoud@ein-facher.de" } : { name: "Mohammed Babat", username: "mohammed.babat@ein-facher.de" } }; }
       getAllAccounts() { return []; }
       async acquireTokenSilent() { return { accessToken: "demo" }; }
+      async acquireTokenPopup() { return { accessToken: "demo" }; }
       loginRedirect() {} logoutRedirect() { alert("Vorschau – Abmelden deaktiviert"); }
     }
   };
@@ -156,6 +166,10 @@ a.platz:hover { background:rgba(109,40,217,.08); transform:translateY(-2px); }
     ],
     VO_Chat: [
       { id: "21", erstellt: t(1), Agent: "sales", Rolle: "user", Inhalt: "Welche Branchen sollten wir zuerst ansprechen?" },
+      { id: "23", erstellt: t(0.8), Agent: "leitung", Rolle: "user", Inhalt: "Ich suche neue Kunden." },
+      { id: "24", erstellt: t(0.7), Agent: "leitung", Rolle: "assistant", Inhalt: "## Plan für die nächsten 2 Wochen\n\n| Wer | Aufgabe | Bis |\n|---|---|---|\n| Lena | Erstansprache für Bestandskontakte | 02.12. |\n| Marco | 3 LinkedIn-Beiträge | 04.12. |\n| Jonas | Fragebogen Erstgespräch | 09.12. |\n\n## Nächster Schritt\nSoll ich die Aufgaben anlegen?" },
+      { id: "25", erstellt: t(0.6), Agent: "sales", Rolle: "user", Inhalt: "Schreib eine Mail an info@praxis-muster.de" },
+      { id: "26", erstellt: t(0.5), Agent: "sales", Rolle: "assistant", Inhalt: "An: info@praxis-muster.de\nBetreff: Ihre IT – sicher und ein-facher\n\nSehr geehrte Damen und Herren,\n\nvielen Dank für Ihre Anfrage. Gerne zeigen wir Ihnen in einem kostenlosen 20-Minuten-Gespräch, wie Sie Ihre Praxis-E-Mails mit Microsoft 365 absichern.\n\nMit freundlichen Grüßen\nIhr Ein-Facher-Team\n\n## Nächster Schritt\nBitte prüfen und in Outlook senden." },
       { id: "22", erstellt: t(0.9), Agent: "sales", Rolle: "assistant", Inhalt: "Ich würde mit **Arztpraxen** und **Steuerkanzleien** starten:\n- sensible Daten → Sicherheit ist ein starkes Argument\n- meist 3–15 Mitarbeiter, ohne eigene IT\n- passen genau zu unserem M365-Paket\n\n## Nächster Schritt\nSoll ich eine Liste mit 20 Praxen im Rhein-Erft-Kreis als Aufgabe anlegen?" }
     ]
   };
@@ -175,6 +189,7 @@ a.platz:hover { background:rgba(109,40,217,.08); transform:translateY(-2px); }
     }
     if (url.startsWith("https://graph.microsoft.com")) {
       const p = url.replace("https://graph.microsoft.com/v1.0", "");
+      if (p === "/me/messages") { alert("Vorschau: In der echten App liegt der Entwurf jetzt in Outlook unter „Entwürfe“."); return json({ id: "m1" }); }
       const m = p.match(/\/lists\/(VO_\w+)\/items(?:\/(\w+))?/);
       if (!m) return json({ id: "demo-site" });
       const list = db[m[1]], id = m[2], meth = opt.method || "GET";
@@ -189,17 +204,7 @@ a.platz:hover { background:rgba(109,40,217,.08); transform:translateY(-2px); }
   window.confirm = () => true;
 })();
 </script>
-<script>// V-Office – Konfiguration
-// Werte aus deiner App-Registrierung (Entra ID) und Supabase eintragen.
-window.VO_CONFIG = {
-  tenantId: "DEINE-TENANT-ID",            // Entra ID → Übersicht → Mandanten-ID
-  clientId: "DEINE-CLIENT-ID",            // App-Registrierung "Ein-Facher V-Office" (SPA)
-  redirectUri: window.location.origin + window.location.pathname,
-  spHost: "6zxkpr.sharepoint.com",        // SharePoint-Host von ein-facher.de
-  spSitePath: "/sites/ein-facher-v-office",
-  agentEndpoint: "https://kystliugkxbhcnftfpxr.supabase.co/functions/v1/voffice-agent",
-  firma: "Ein-Facher"
-};
+<script>window.VO_CONFIG = { tenantId: "demo", clientId: "demo", redirectUri: location.href, spHost: "demo", spSitePath: "/sites/demo", agentEndpoint: "https://demo/functions/v1/voffice-agent", firma: "Ein-Facher" };
 </script>
 <script>// V-Office – KI-Mitarbeiter von Ein-Facher
 // Jede Rolle hat Namen, Abteilung, Farbe und eine Stellenbeschreibung (System-Prompt).
@@ -211,6 +216,8 @@ Regeln:
 - Antworte immer auf Deutsch, klar, konkret und direkt verwendbar (fertige Texte, Tabellen, Checklisten).
 - Du handelst nie selbst nach außen: Du sendest keine E-Mails und gibst keine Zusagen. Alles ist ein Entwurf zur Freigabe durch Mohammed (Geschäftsführung) bzw. die Abteilungsleitung.
 - Erfinde keine Kundendaten, Zahlen oder Fakten. Fehlt etwas, schreibe es als offene Frage unter "Rückfragen".
+- Du hast keinen Internetzugang. Erstelle keine Listen mit echten Firmen, Personen oder E-Mail-Adressen aus dem Gedächtnis.
+- E-Mail-Entwürfe beginnst du immer mit den Zeilen "An: <Adresse>" (nur wenn dir die Adresse genannt wurde, sonst weglassen) und "Betreff: <Betreff>", danach folgt der Text. Erfinde niemals E-Mail-Adressen.
 - Nutze das Firmenwissen unten (Preise, Leistungen, Regeln), wenn es passt.`;
 
   window.VO_AGENTS = [
@@ -280,6 +287,11 @@ Schreibe so, dass auch Laien es verstehen. Bei Störungen fragst du gezielt nach
 <script>// V-Office – Hauptlogik (Login, SharePoint, KI-Mitarbeiter, Ansichten)
 (function () {
   const C = window.VO_CONFIG;
+  // Noch nicht eingerichtet (Platzhalter in config.js) oder ?demo → Vorschau mit Beispieldaten zeigen
+  if (/^DEINE-/.test(C.clientId) || /^DEINE-/.test(C.tenantId) || new URLSearchParams(location.search).has("demo")) {
+    location.replace("demo/vorschau.html" + location.hash);
+    return;
+  }
   const SCOPES = ["User.Read", "Sites.ReadWrite.All"];
   const LISTS = { aufgaben: "VO_Aufgaben", chat: "VO_Chat", wissen: "VO_Wissen" };
   const STATUS = ["Offen", "In Arbeit", "Zur Freigabe", "Erledigt", "Abgelehnt"];
@@ -289,17 +301,30 @@ Schreibe so, dass auch Laien es verstehen. Bei Störungen fragst du gezielt nach
   const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 
   // ---------- Login (MSAL) ----------
+  window.addEventListener("error", e => {
+    const v = document.getElementById("view");
+    if (v && !v.innerHTML.trim()) v.innerHTML = `<div class="card err">Fehler beim Laden: ${esc(e.message)}</div>`;
+  });
+  if (!window.msalLib || !window.msalLib.PublicClientApplication) {
+    document.getElementById("view").innerHTML = `<div class="card err">Die Microsoft-Login-Bibliothek konnte nicht geladen werden (Internet, Adblocker oder Firmen-Proxy?). Seite neu laden oder <a href="demo/vorschau.html">Vorschau öffnen</a>.</div>`;
+    return;
+  }
   const msal = new msalLib.PublicClientApplication({
     auth: { clientId: C.clientId, authority: "https://login.microsoftonline.com/" + C.tenantId, redirectUri: C.redirectUri },
     cache: { cacheLocation: "localStorage" }
   });
 
-  async function token() {
+  async function token(scopes = SCOPES) {
     try {
-      const r = await msal.acquireTokenSilent({ scopes: SCOPES, account: state.account });
+      const r = await msal.acquireTokenSilent({ scopes, account: state.account });
       return r.accessToken;
     } catch (e) {
-      await msal.acquireTokenRedirect({ scopes: SCOPES, account: state.account });
+      if (scopes !== SCOPES) {
+        // Zusätzliche Berechtigung (z. B. Mail.ReadWrite): im Popup bestätigen, Seite bleibt erhalten
+        const r = await msal.acquireTokenPopup({ scopes, account: state.account });
+        return r.accessToken;
+      }
+      await msal.acquireTokenRedirect({ scopes, account: state.account });
       throw e;
     }
   }
@@ -308,7 +333,7 @@ Schreibe so, dass auch Laien es verstehen. Bei Störungen fragst du gezielt nach
   async function graph(path, opt = {}) {
     const res = await fetch("https://graph.microsoft.com/v1.0" + path, {
       method: opt.method || "GET",
-      headers: { Authorization: "Bearer " + await token(), "Content-Type": "application/json" },
+      headers: { Authorization: "Bearer " + await token(opt.scopes || SCOPES), "Content-Type": "application/json" },
       body: opt.body ? JSON.stringify(opt.body) : undefined
     });
     if (!res.ok) throw new Error("Graph " + res.status + ": " + await res.text());
@@ -340,11 +365,17 @@ Schreibe so, dass auch Laien es verstehen. Bei Störungen fragst du gezielt nach
   }
 
   async function askAgent(agent, messages, maxTokens) {
-    const res = await fetch(C.agentEndpoint, {
-      method: "POST",
-      headers: { Authorization: "Bearer " + await token(), "Content-Type": "application/json" },
-      body: JSON.stringify({ system: systemPrompt(agent), messages, max_tokens: maxTokens || 4000 })
-    });
+    const tok = await token();
+    let res;
+    try {
+      res = await fetch(C.agentEndpoint, {
+        method: "POST",
+        headers: { Authorization: "Bearer " + tok, "Content-Type": "application/json" },
+        body: JSON.stringify({ system: systemPrompt(agent), messages, max_tokens: maxTokens || 4000 })
+      });
+    } catch (e) {
+      throw new Error("KI nicht erreichbar – ist die Supabase-Funktion 'voffice-agent' bereitgestellt und VO_ORIGIN richtig gesetzt?");
+    }
     const data = await res.json().catch(() => ({}));
     if (!res.ok) throw new Error(data.error || ("Agent-Fehler " + res.status));
     return data.text;
@@ -462,6 +493,82 @@ Schreibe so, dass auch Laien es verstehen. Bei Störungen fragst du gezielt nach
       </section>
       ${freigabe.length ? `<section><h3>Wartet auf deine Freigabe (${freigabe.length})</h3><div class="list">${freigabe.map(taskRow).join("")}</div></section>` : ""}`;
   };
+  async function aufgabenAnlegen(ziel, plan) {
+    const heute = new Date().toISOString().slice(0, 10);
+    const txt = await askAgent(window.VO_agentById("leitung"), [{ role: "user", content:
+      (plan ? `Hier ist dein Plan:\n\n${plan}\n\nÜbernimm genau die Aufgaben aus diesem Plan (gleiche Zuständigen, Inhalte und Fristen).`
+            : `Ziel vom Chef: ${ziel}\n\nZerlege das Ziel in 3–8 konkrete Aufgaben für das Team.`) +
+      ` Heute ist ${heute}. Antworte NUR mit JSON in dieser Form:\n` +
+      `[{"agent":"sales|marketing|buchhaltung|projekt|support","titel":"kurz","beschreibung":"was genau zu liefern ist","prioritaet":"Hoch|Mittel|Niedrig","faellig":"YYYY-MM-DD oder leer"}]` }], 4000);
+    const json = JSON.parse(txt.slice(txt.indexOf("["), txt.lastIndexOf("]") + 1));
+    for (const t of json) {
+      const f = { Title: t.titel, Agent: window.VO_agentById(t.agent).id, Beschreibung: t.beschreibung,
+        Prioritaet: ["Hoch", "Mittel", "Niedrig"].includes(t.prioritaet) ? t.prioritaet : "Mittel", Status: "Offen", Ziel: ziel || "Plan von Clara" };
+      if (/^\d{4}-\d{2}-\d{2}$/.test(t.faellig || "")) f.Faellig = t.faellig + "T00:00:00Z";
+      await addItem(LISTS.aufgaben, f);
+    }
+    await reload();
+    return json.length;
+  }
+
+  // ---------- E-Mail-Entwurf in Outlook ----------
+  function mailAusText(text) {
+    const zeilen = String(text || "").split("\n");
+    const clean = z => z.replace(/\*\*/g, "").replace(/^#+\s*/, "").trim();
+    let betreff = "", an = [], start = 0;
+    zeilen.forEach((z, i) => {
+      const c = clean(z);
+      const mb = c.match(/^Betreff\s*:\s*(.+)$/i);
+      if (mb && !betreff) { betreff = mb[1].trim(); start = i + 1; }
+      const ma = c.match(/^(An|Empfänger)\s*:\s*(.+)$/i);
+      if (ma) an = an.concat(ma[2].match(/[\w.+-]+@[\w-]+\.[\w.-]+/g) || []);
+    });
+    let body = zeilen.slice(start);
+    const ende = body.findIndex(z => /^(#+\s*)?\**\s*(Rückfragen|Nächster Schritt|Hinweis für|Notiz)/i.test(z.trim()));
+    if (ende > -1) body = body.slice(0, ende);
+    body = body.map(z => z.replace(/\*\*/g, "")).join("\n").replace(/^\s*---\s*$/gm, "").trim();
+    return { betreff, an: [...new Set(an)], body };
+  }
+  const hatMail = text => /Betreff\s*:/i.test(String(text || "").replace(/\*\*/g, ""));
+
+  function outlookDialog(text) {
+    const m = mailAusText(text);
+    const d = document.createElement("div");
+    d.className = "modal";
+    d.innerHTML = `<div class="modalbox card">
+      <h3>📧 Als Entwurf in Outlook speichern</h3>
+      <p class="muted">Der Entwurf landet im Ordner <b>Entwürfe</b> deines Postfachs. Gesendet wird nichts – du prüfst und sendest selbst in Outlook.</p>
+      <label>An (mehrere mit Komma)<input id="mAn" value="${esc(m.an.join(", "))}" placeholder="kunde@beispiel.de"></label>
+      <label>Betreff<input id="mBetreff" value="${esc(m.betreff)}"></label>
+      <label>Text<textarea id="mText" rows="12">${esc(m.body)}</textarea></label>
+      <p class="muted klein">⚠️ Werbe-E-Mails nur an Kontakte mit Einwilligung oder bestehender Geschäftsbeziehung (§ 7 UWG).</p>
+      <div class="tact"><button class="btn pri" id="mSave">In Outlook speichern</button><button class="btn" id="mAbbr">Abbrechen</button></div>
+    </div>`;
+    document.body.appendChild(d);
+    const zu = () => d.remove();
+    d.onclick = e => { if (e.target === d) zu(); };
+    $("#mAbbr", d).onclick = zu;
+    $("#mSave", d).onclick = async () => {
+      const an = $("#mAn", d).value.split(/[,;\s]+/).map(x => x.trim()).filter(Boolean);
+      const falsch = an.filter(x => !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(x));
+      if (falsch.length) return toast("Ungültige Adresse: " + falsch.join(", "), true);
+      const btn = $("#mSave", d); btn.disabled = true; btn.textContent = "Speichere …";
+      try {
+        const r = await graph("/me/messages", { method: "POST", scopes: ["Mail.ReadWrite"], body: {
+          subject: $("#mBetreff", d).value,
+          body: { contentType: "Text", content: $("#mText", d).value },
+          toRecipients: an.map(a => ({ emailAddress: { address: a } }))
+        } });
+        zu();
+        toast("Entwurf in Outlook gespeichert");
+        if (r && r.webLink) window.open(r.webLink, "_blank");
+      } catch (e) {
+        toast(/403|Authorization_RequestDenied|consent/i.test(e.message) ? "Keine Berechtigung: Mail.ReadWrite in der App-Registrierung ergänzen und Zustimmung erteilen." : e.message, true);
+        btn.disabled = false; btn.textContent = "In Outlook speichern";
+      }
+    };
+  }
+
   views.buero.bind = () => {
     document.querySelectorAll("[data-ansicht]").forEach(b => b.onclick = () => {
       try { localStorage.setItem("vo_ansicht", b.dataset.ansicht); } catch (e) {}
@@ -488,15 +595,8 @@ Schreibe so, dass auch Laien es verstehen. Bei Störungen fragst du gezielt nach
       if (!ziel) return toast("Bitte ein Ziel eingeben", true);
       const btn = $("#verteilen"); btn.disabled = true; btn.textContent = "Clara plant …";
       try {
-        const txt = await askAgent(window.VO_agentById("leitung"), [{ role: "user", content:
-          `Ziel vom Chef: ${ziel}\n\nZerlege das Ziel in 3–8 konkrete Aufgaben für das Team. Antworte NUR mit JSON in dieser Form:\n` +
-          `[{"agent":"sales|marketing|buchhaltung|projekt|support","titel":"kurz","beschreibung":"was genau zu liefern ist","prioritaet":"Hoch|Mittel|Niedrig"}]` }]);
-        const json = JSON.parse(txt.slice(txt.indexOf("["), txt.lastIndexOf("]") + 1));
-        for (const t of json) {
-          await addItem(LISTS.aufgaben, { Title: t.titel, Agent: window.VO_agentById(t.agent).id, Beschreibung: t.beschreibung,
-            Prioritaet: ["Hoch", "Mittel", "Niedrig"].includes(t.prioritaet) ? t.prioritaet : "Mittel", Status: "Offen", Ziel: ziel });
-        }
-        toast(json.length + " Aufgaben angelegt");
+        const n = await aufgabenAnlegen(ziel);
+        toast(n + " Aufgaben angelegt");
         location.hash = "#/aufgaben";
       } catch (e) { toast(e.message, true); }
       btn.disabled = false; btn.textContent = "🧭 Auftrag verteilen";
@@ -507,11 +607,11 @@ Schreibe so, dass auch Laien es verstehen. Bei Störungen fragst du gezielt nach
   function taskRow(t) {
     const a = window.VO_agentById(t.Agent);
     return `<div class="task" data-id="${t.id}">
-      <div class="thead">${avatar(a)}<div class="tt"><b>${esc(t.Title)}</b><small>${a.name} · ${a.rolle} · Priorität ${esc(t.Prioritaet || "Mittel")} · Freigabe: ${esc(freigeberText(t))}</small></div>${badge(t.Status)}</div>
+      <div class="thead">${avatar(a)}<div class="tt"><b>${esc(t.Title)}</b><small>${a.name} · ${a.rolle} · Priorität ${esc(t.Prioritaet || "Mittel")}${t.Faellig ? " · fällig " + new Date(t.Faellig).toLocaleDateString("de-DE") : ""} · Freigabe: ${esc(freigeberText(t))}</small></div>${badge(t.Status)}</div>
       ${t.Beschreibung ? `<p class="desc">${esc(t.Beschreibung)}</p>` : ""}
       ${t.Feedback ? `<p class="fb">💬 Feedback: ${esc(t.Feedback)}</p>` : ""}
       ${t.Ergebnis ? `<details ${t.Status === "Zur Freigabe" ? "open" : ""}><summary>Ergebnis anzeigen</summary>${md(t.Ergebnis)}
-        <button class="btn sm" data-act="kopieren">📋 Kopieren</button></details>` : ""}
+        <button class="btn sm" data-act="kopieren">📋 Kopieren</button>${hatMail(t.Ergebnis) ? ` <button class="btn sm" data-act="outlook">📧 Als Outlook-Entwurf</button>` : ""}</details>` : ""}
       <div class="tact">
         ${["Offen", "Abgelehnt"].includes(t.Status) ? `<button class="btn sm pri" data-act="arbeiten">▶️ ${a.name} bearbeiten lassen</button>` : ""}
         ${t.Status === "Zur Freigabe" ? (canApprove(t) ? `<button class="btn sm ok" data-act="freigeben">✅ Freigeben</button><button class="btn sm" data-act="nacharbeit">↩️ Nacharbeiten</button>` : `<span class="muted">⏳ Freigabe durch ${esc(freigeberText(t))}</span>`) : ""}
@@ -524,6 +624,7 @@ Schreibe so, dass auch Laien es verstehen. Bei Störungen fragst du gezielt nach
       const id = b.closest(".task").dataset.id, t = state.aufgaben.find(x => x.id === id), act = b.dataset.act;
       try {
         if (act === "kopieren") { await navigator.clipboard.writeText(t.Ergebnis); return toast("Kopiert"); }
+        if (act === "outlook") return outlookDialog(t.Ergebnis);
         if (act === "loeschen") { if (!confirm("Aufgabe löschen?")) return; await delItem(LISTS.aufgaben, id); }
         if (act === "freigeben") await updItem(LISTS.aufgaben, id, { Status: "Erledigt" });
         if (act === "nacharbeit") {
@@ -590,7 +691,11 @@ Schreibe so, dass auch Laien es verstehen. Bei Störungen fragst du gezielt nach
         <div class="ahead big">${avatar(a)}<div><b>${a.name}</b><small>${a.rolle} – ${a.kurz}</small></div>
           <button class="btn sm ghost" id="chatLeeren">Verlauf leeren</button></div>
         <div id="chat" class="chat">
-          ${verlauf.map(m => `<div class="msg ${m.Rolle}">${m.Rolle === "assistant" ? md(m.Inhalt) : esc(m.Inhalt)}</div>`).join("") || `<p class="muted">Schreib ${a.name} eine Nachricht.</p>`}
+          ${verlauf.map((m, i) => `<div class="msg ${m.Rolle}">${m.Rolle === "assistant" ? md(m.Inhalt) +
+            `<div class="msgact"><button class="btn sm ghost" data-m="${i}" data-mact="kopieren">📋</button>` +
+            (hatMail(m.Inhalt) ? `<button class="btn sm" data-m="${i}" data-mact="outlook">📧 Als Outlook-Entwurf</button>` : "") +
+            (a.id === "leitung" ? `<button class="btn sm" data-m="${i}" data-mact="aufgaben">📋 Als Aufgaben übernehmen</button>` : "") + `</div>`
+            : esc(m.Inhalt)}</div>`).join("") || `<p class="muted">Schreib ${a.name} eine Nachricht.</p>`}
         </div>
         <div class="row"><textarea id="msg" rows="2" placeholder="Nachricht an ${a.name} … (Strg+Enter senden)"></textarea><button class="btn pri" id="senden">Senden</button></div>
         ${auf.length ? `<h3>Aufgaben von ${a.name}</h3><div class="list">${auf.map(taskRow).join("")}</div>` : ""}
@@ -602,7 +707,7 @@ Schreibe so, dass auch Laien es verstehen. Bei Störungen fragst du gezielt nach
     const senden = async () => {
       const text = $("#msg").value.trim(); if (!text) return;
       $("#msg").value = ""; $("#senden").disabled = true;
-      chat.insertAdjacentHTML("beforeend", `<div class="msg user">${esc(text)}</div><div class="msg assistant typing">${a.name} schreibt …</div>`);
+      chat.insertAdjacentHTML("beforeend", `<div class="msg user pending">${esc(text)}</div><div class="msg assistant typing">${a.name} schreibt …</div>`);
       chat.scrollTop = chat.scrollHeight;
       try {
         const msgs = state.verlauf.map(m => ({ role: m.Rolle, content: m.Inhalt })).concat([{ role: "user", content: text }]);
@@ -610,9 +715,23 @@ Schreibe so, dass auch Laien es verstehen. Bei Störungen fragst du gezielt nach
         await addItem(LISTS.chat, { Title: a.id + " " + new Date().toISOString(), Agent: a.id, Rolle: "user", Inhalt: text });
         await addItem(LISTS.chat, { Title: a.id + " " + new Date().toISOString(), Agent: a.id, Rolle: "assistant", Inhalt: antwort });
         render();
-      } catch (e) { toast(e.message, true); $(".typing")?.remove(); $("#senden").disabled = false; }
+      } catch (e) {
+        toast(e.message, true);
+        $(".typing")?.remove(); $(".msg.pending")?.remove();
+        $("#msg").value = text; $("#senden").disabled = false;
+      }
     };
     $("#senden").onclick = senden;
+    document.querySelectorAll("[data-mact]").forEach(b => b.onclick = async () => {
+      const m = state.verlauf[+b.dataset.m]; if (!m) return;
+      if (b.dataset.mact === "kopieren") { await navigator.clipboard.writeText(m.Inhalt); return toast("Kopiert"); }
+      if (b.dataset.mact === "outlook") return outlookDialog(m.Inhalt);
+      if (b.dataset.mact === "aufgaben") {
+        b.disabled = true; b.textContent = "Clara legt an …";
+        try { const n = await aufgabenAnlegen("", m.Inhalt); toast(n + " Aufgaben angelegt"); location.hash = "#/aufgaben"; }
+        catch (e) { toast(e.message, true); b.disabled = false; b.textContent = "📋 Als Aufgaben übernehmen"; }
+      }
+    });
     $("#msg").onkeydown = e => { if (e.key === "Enter" && e.ctrlKey) senden(); };
     $("#chatLeeren").onclick = async () => {
       if (!confirm("Chatverlauf mit " + a.name + " löschen?")) return;
@@ -663,11 +782,17 @@ Schreibe so, dass auch Laien es verstehen. Bei Störungen fragst du gezielt nach
 
   // ---------- Start ----------
   async function start() {
-    await msal.initialize();
-    const r = await msal.handleRedirectPromise();
+    let r;
+    try {
+      await msal.initialize();
+      r = await msal.handleRedirectPromise();
+    } catch (e) {
+      $("#view").innerHTML = `<div class="card err">Anmeldung fehlgeschlagen: ${esc(e.message)}</div><p><button class="btn pri" onclick="localStorage.clear();location.href=location.pathname">Erneut versuchen</button></p>`;
+      return;
+    }
     state.account = (r && r.account) || msal.getAllAccounts()[0];
     if (!state.account) {
-      $("#view").innerHTML = `<div class="login card"><h2>Ein-Facher V-Office</h2><p>Dein virtuelles Büro mit KI-Team.</p><button class="btn pri" id="login">Mit Microsoft anmelden</button></div>`;
+      $("#view").innerHTML = `<div class="login card"><h2>Ein-Facher V-Office</h2><p>Dein virtuelles Büro mit KI-Team.</p><button class="btn pri" id="login">Mit Microsoft anmelden</button><p><a href="demo/vorschau.html">Vorschau ohne Anmeldung ansehen</a></p></div>`;
       $("#login").onclick = () => msal.loginRedirect({ scopes: SCOPES });
       return;
     }

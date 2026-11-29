@@ -15,7 +15,7 @@ Virtuelles Büro mit KI-Mitarbeitern: Clara (Büroleitung), Lena (Sales), Marco 
 
 ### 1. App-Registrierung (Entra ID)
 1. **Neue Registrierung** „Ein-Facher V-Office“ → Plattform **Single-Page-Anwendung**, Umleitungs-URI `https://office.ein-facher.de/` (zum Testen zusätzlich `http://localhost:8080/`).
-2. **Delegierte Berechtigungen:** `User.Read`, `Sites.ReadWrite.All` → Administratorzustimmung erteilen.
+2. **Delegierte Berechtigungen:** `User.Read`, `Sites.ReadWrite.All`, `Mail.ReadWrite` (für Outlook-Entwürfe) → Administratorzustimmung erteilen. `Mail.Send` wird bewusst **nicht** benötigt: Die App speichert nur Entwürfe, gesendet wird selbst in Outlook.
 3. Für das Setup-Skript (bestehende Admin-App oder neue App) **Anwendungsberechtigungen:** `Group.ReadWrite.All`, `Sites.FullControl.All`, `User.Read.All` + Zustimmung + Geheimnis.
 
 ### 2. SharePoint einrichten

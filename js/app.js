@@ -28,12 +28,17 @@
     cache: { cacheLocation: "localStorage" }
   });
 
-  async function token() {
+  async function token(scopes = SCOPES) {
     try {
-      const r = await msal.acquireTokenSilent({ scopes: SCOPES, account: state.account });
+      const r = await msal.acquireTokenSilent({ scopes, account: state.account });
       return r.accessToken;
     } catch (e) {
-      await msal.acquireTokenRedirect({ scopes: SCOPES, account: state.account });
+      if (scopes !== SCOPES) {
+        // Zusätzliche Berechtigung (z. B. Mail.ReadWrite): im Popup bestätigen, Seite bleibt erhalten
+        const r = await msal.acquireTokenPopup({ scopes, account: state.account });
+        return r.accessToken;
+      }
+      await msal.acquireTokenRedirect({ scopes, account: state.account });
       throw e;
     }
   }
@@ -42,7 +47,7 @@
   async function graph(path, opt = {}) {
     const res = await fetch("https://graph.microsoft.com/v1.0" + path, {
       method: opt.method || "GET",
-      headers: { Authorization: "Bearer " + await token(), "Content-Type": "application/json" },
+      headers: { Authorization: "Bearer " + await token(opt.scopes || SCOPES), "Content-Type": "application/json" },
       body: opt.body ? JSON.stringify(opt.body) : undefined
     });
     if (!res.ok) throw new Error("Graph " + res.status + ": " + await res.text());
@@ -202,6 +207,82 @@
       </section>
       ${freigabe.length ? `<section><h3>Wartet auf deine Freigabe (${freigabe.length})</h3><div class="list">${freigabe.map(taskRow).join("")}</div></section>` : ""}`;
   };
+  async function aufgabenAnlegen(ziel, plan) {
+    const heute = new Date().toISOString().slice(0, 10);
+    const txt = await askAgent(window.VO_agentById("leitung"), [{ role: "user", content:
+      (plan ? `Hier ist dein Plan:\n\n${plan}\n\nÜbernimm genau die Aufgaben aus diesem Plan (gleiche Zuständigen, Inhalte und Fristen).`
+            : `Ziel vom Chef: ${ziel}\n\nZerlege das Ziel in 3–8 konkrete Aufgaben für das Team.`) +
+      ` Heute ist ${heute}. Antworte NUR mit JSON in dieser Form:\n` +
+      `[{"agent":"sales|marketing|buchhaltung|projekt|support","titel":"kurz","beschreibung":"was genau zu liefern ist","prioritaet":"Hoch|Mittel|Niedrig","faellig":"YYYY-MM-DD oder leer"}]` }], 4000);
+    const json = JSON.parse(txt.slice(txt.indexOf("["), txt.lastIndexOf("]") + 1));
+    for (const t of json) {
+      const f = { Title: t.titel, Agent: window.VO_agentById(t.agent).id, Beschreibung: t.beschreibung,
+        Prioritaet: ["Hoch", "Mittel", "Niedrig"].includes(t.prioritaet) ? t.prioritaet : "Mittel", Status: "Offen", Ziel: ziel || "Plan von Clara" };
+      if (/^\d{4}-\d{2}-\d{2}$/.test(t.faellig || "")) f.Faellig = t.faellig + "T00:00:00Z";
+      await addItem(LISTS.aufgaben, f);
+    }
+    await reload();
+    return json.length;
+  }
+
+  // ---------- E-Mail-Entwurf in Outlook ----------
+  function mailAusText(text) {
+    const zeilen = String(text || "").split("\n");
+    const clean = z => z.replace(/\*\*/g, "").replace(/^#+\s*/, "").trim();
+    let betreff = "", an = [], start = 0;
+    zeilen.forEach((z, i) => {
+      const c = clean(z);
+      const mb = c.match(/^Betreff\s*:\s*(.+)$/i);
+      if (mb && !betreff) { betreff = mb[1].trim(); start = i + 1; }
+      const ma = c.match(/^(An|Empfänger)\s*:\s*(.+)$/i);
+      if (ma) an = an.concat(ma[2].match(/[\w.+-]+@[\w-]+\.[\w.-]+/g) || []);
+    });
+    let body = zeilen.slice(start);
+    const ende = body.findIndex(z => /^(#+\s*)?\**\s*(Rückfragen|Nächster Schritt|Hinweis für|Notiz)/i.test(z.trim()));
+    if (ende > -1) body = body.slice(0, ende);
+    body = body.map(z => z.replace(/\*\*/g, "")).join("\n").replace(/^\s*---\s*$/gm, "").trim();
+    return { betreff, an: [...new Set(an)], body };
+  }
+  const hatMail = text => /Betreff\s*:/i.test(String(text || "").replace(/\*\*/g, ""));
+
+  function outlookDialog(text) {
+    const m = mailAusText(text);
+    const d = document.createElement("div");
+    d.className = "modal";
+    d.innerHTML = `<div class="modalbox card">
+      <h3>📧 Als Entwurf in Outlook speichern</h3>
+      <p class="muted">Der Entwurf landet im Ordner <b>Entwürfe</b> deines Postfachs. Gesendet wird nichts – du prüfst und sendest selbst in Outlook.</p>
+      <label>An (mehrere mit Komma)<input id="mAn" value="${esc(m.an.join(", "))}" placeholder="kunde@beispiel.de"></label>
+      <label>Betreff<input id="mBetreff" value="${esc(m.betreff)}"></label>
+      <label>Text<textarea id="mText" rows="12">${esc(m.body)}</textarea></label>
+      <p class="muted klein">⚠️ Werbe-E-Mails nur an Kontakte mit Einwilligung oder bestehender Geschäftsbeziehung (§ 7 UWG).</p>
+      <div class="tact"><button class="btn pri" id="mSave">In Outlook speichern</button><button class="btn" id="mAbbr">Abbrechen</button></div>
+    </div>`;
+    document.body.appendChild(d);
+    const zu = () => d.remove();
+    d.onclick = e => { if (e.target === d) zu(); };
+    $("#mAbbr", d).onclick = zu;
+    $("#mSave", d).onclick = async () => {
+      const an = $("#mAn", d).value.split(/[,;\s]+/).map(x => x.trim()).filter(Boolean);
+      const falsch = an.filter(x => !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(x));
+      if (falsch.length) return toast("Ungültige Adresse: " + falsch.join(", "), true);
+      const btn = $("#mSave", d); btn.disabled = true; btn.textContent = "Speichere …";
+      try {
+        const r = await graph("/me/messages", { method: "POST", scopes: ["Mail.ReadWrite"], body: {
+          subject: $("#mBetreff", d).value,
+          body: { contentType: "Text", content: $("#mText", d).value },
+          toRecipients: an.map(a => ({ emailAddress: { address: a } }))
+        } });
+        zu();
+        toast("Entwurf in Outlook gespeichert");
+        if (r && r.webLink) window.open(r.webLink, "_blank");
+      } catch (e) {
+        toast(/403|Authorization_RequestDenied|consent/i.test(e.message) ? "Keine Berechtigung: Mail.ReadWrite in der App-Registrierung ergänzen und Zustimmung erteilen." : e.message, true);
+        btn.disabled = false; btn.textContent = "In Outlook speichern";
+      }
+    };
+  }
+
   views.buero.bind = () => {
     document.querySelectorAll("[data-ansicht]").forEach(b => b.onclick = () => {
       try { localStorage.setItem("vo_ansicht", b.dataset.ansicht); } catch (e) {}
@@ -228,15 +309,8 @@
       if (!ziel) return toast("Bitte ein Ziel eingeben", true);
       const btn = $("#verteilen"); btn.disabled = true; btn.textContent = "Clara plant …";
       try {
-        const txt = await askAgent(window.VO_agentById("leitung"), [{ role: "user", content:
-          `Ziel vom Chef: ${ziel}\n\nZerlege das Ziel in 3–8 konkrete Aufgaben für das Team. Antworte NUR mit JSON in dieser Form:\n` +
-          `[{"agent":"sales|marketing|buchhaltung|projekt|support","titel":"kurz","beschreibung":"was genau zu liefern ist","prioritaet":"Hoch|Mittel|Niedrig"}]` }]);
-        const json = JSON.parse(txt.slice(txt.indexOf("["), txt.lastIndexOf("]") + 1));
-        for (const t of json) {
-          await addItem(LISTS.aufgaben, { Title: t.titel, Agent: window.VO_agentById(t.agent).id, Beschreibung: t.beschreibung,
-            Prioritaet: ["Hoch", "Mittel", "Niedrig"].includes(t.prioritaet) ? t.prioritaet : "Mittel", Status: "Offen", Ziel: ziel });
-        }
-        toast(json.length + " Aufgaben angelegt");
+        const n = await aufgabenAnlegen(ziel);
+        toast(n + " Aufgaben angelegt");
         location.hash = "#/aufgaben";
       } catch (e) { toast(e.message, true); }
       btn.disabled = false; btn.textContent = "🧭 Auftrag verteilen";
@@ -247,11 +321,11 @@
   function taskRow(t) {
     const a = window.VO_agentById(t.Agent);
     return `<div class="task" data-id="${t.id}">
-      <div class="thead">${avatar(a)}<div class="tt"><b>${esc(t.Title)}</b><small>${a.name} · ${a.rolle} · Priorität ${esc(t.Prioritaet || "Mittel")} · Freigabe: ${esc(freigeberText(t))}</small></div>${badge(t.Status)}</div>
+      <div class="thead">${avatar(a)}<div class="tt"><b>${esc(t.Title)}</b><small>${a.name} · ${a.rolle} · Priorität ${esc(t.Prioritaet || "Mittel")}${t.Faellig ? " · fällig " + new Date(t.Faellig).toLocaleDateString("de-DE") : ""} · Freigabe: ${esc(freigeberText(t))}</small></div>${badge(t.Status)}</div>
       ${t.Beschreibung ? `<p class="desc">${esc(t.Beschreibung)}</p>` : ""}
       ${t.Feedback ? `<p class="fb">💬 Feedback: ${esc(t.Feedback)}</p>` : ""}
       ${t.Ergebnis ? `<details ${t.Status === "Zur Freigabe" ? "open" : ""}><summary>Ergebnis anzeigen</summary>${md(t.Ergebnis)}
-        <button class="btn sm" data-act="kopieren">📋 Kopieren</button></details>` : ""}
+        <button class="btn sm" data-act="kopieren">📋 Kopieren</button>${hatMail(t.Ergebnis) ? ` <button class="btn sm" data-act="outlook">📧 Als Outlook-Entwurf</button>` : ""}</details>` : ""}
       <div class="tact">
         ${["Offen", "Abgelehnt"].includes(t.Status) ? `<button class="btn sm pri" data-act="arbeiten">▶️ ${a.name} bearbeiten lassen</button>` : ""}
         ${t.Status === "Zur Freigabe" ? (canApprove(t) ? `<button class="btn sm ok" data-act="freigeben">✅ Freigeben</button><button class="btn sm" data-act="nacharbeit">↩️ Nacharbeiten</button>` : `<span class="muted">⏳ Freigabe durch ${esc(freigeberText(t))}</span>`) : ""}
@@ -264,6 +338,7 @@
       const id = b.closest(".task").dataset.id, t = state.aufgaben.find(x => x.id === id), act = b.dataset.act;
       try {
         if (act === "kopieren") { await navigator.clipboard.writeText(t.Ergebnis); return toast("Kopiert"); }
+        if (act === "outlook") return outlookDialog(t.Ergebnis);
         if (act === "loeschen") { if (!confirm("Aufgabe löschen?")) return; await delItem(LISTS.aufgaben, id); }
         if (act === "freigeben") await updItem(LISTS.aufgaben, id, { Status: "Erledigt" });
         if (act === "nacharbeit") {
@@ -330,7 +405,11 @@
         <div class="ahead big">${avatar(a)}<div><b>${a.name}</b><small>${a.rolle} – ${a.kurz}</small></div>
           <button class="btn sm ghost" id="chatLeeren">Verlauf leeren</button></div>
         <div id="chat" class="chat">
-          ${verlauf.map(m => `<div class="msg ${m.Rolle}">${m.Rolle === "assistant" ? md(m.Inhalt) : esc(m.Inhalt)}</div>`).join("") || `<p class="muted">Schreib ${a.name} eine Nachricht.</p>`}
+          ${verlauf.map((m, i) => `<div class="msg ${m.Rolle}">${m.Rolle === "assistant" ? md(m.Inhalt) +
+            `<div class="msgact"><button class="btn sm ghost" data-m="${i}" data-mact="kopieren">📋</button>` +
+            (hatMail(m.Inhalt) ? `<button class="btn sm" data-m="${i}" data-mact="outlook">📧 Als Outlook-Entwurf</button>` : "") +
+            (a.id === "leitung" ? `<button class="btn sm" data-m="${i}" data-mact="aufgaben">📋 Als Aufgaben übernehmen</button>` : "") + `</div>`
+            : esc(m.Inhalt)}</div>`).join("") || `<p class="muted">Schreib ${a.name} eine Nachricht.</p>`}
         </div>
         <div class="row"><textarea id="msg" rows="2" placeholder="Nachricht an ${a.name} … (Strg+Enter senden)"></textarea><button class="btn pri" id="senden">Senden</button></div>
         ${auf.length ? `<h3>Aufgaben von ${a.name}</h3><div class="list">${auf.map(taskRow).join("")}</div>` : ""}
@@ -357,6 +436,16 @@
       }
     };
     $("#senden").onclick = senden;
+    document.querySelectorAll("[data-mact]").forEach(b => b.onclick = async () => {
+      const m = state.verlauf[+b.dataset.m]; if (!m) return;
+      if (b.dataset.mact === "kopieren") { await navigator.clipboard.writeText(m.Inhalt); return toast("Kopiert"); }
+      if (b.dataset.mact === "outlook") return outlookDialog(m.Inhalt);
+      if (b.dataset.mact === "aufgaben") {
+        b.disabled = true; b.textContent = "Clara legt an …";
+        try { const n = await aufgabenAnlegen("", m.Inhalt); toast(n + " Aufgaben angelegt"); location.hash = "#/aufgaben"; }
+        catch (e) { toast(e.message, true); b.disabled = false; b.textContent = "📋 Als Aufgaben übernehmen"; }
+      }
+    });
     $("#msg").onkeydown = e => { if (e.key === "Enter" && e.ctrlKey) senden(); };
     $("#chatLeeren").onclick = async () => {
       if (!confirm("Chatverlauf mit " + a.name + " löschen?")) return;

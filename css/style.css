@@ -91,3 +91,12 @@ a.platz:hover { background:rgba(109,40,217,.08); transform:translateY(-2px); }
 .lade3d { position:absolute; inset:0; display:grid; place-items:center; margin:0; }
 .hilfe3d { position:absolute; left:50%; bottom:10px; transform:translateX(-50%); background:rgba(31,27,46,.75); color:#fff; font-size:12px; padding:5px 12px; border-radius:20px; white-space:nowrap; pointer-events:none; }
 @media (max-width:600px) { .office3d { height:68vh; } .hilfe3d { font-size:10px; white-space:normal; width:90%; text-align:center; } }
+
+/* ---------- Chat-Aktionen & Dialog ---------- */
+.msgact { display:flex; gap:6px; flex-wrap:wrap; margin-top:8px; white-space:normal; }
+.msg.assistant .msgact .btn { background:#fff; }
+.modal { position:fixed; inset:0; background:rgba(31,27,46,.45); display:grid; place-items:center; z-index:20; padding:16px; }
+.modalbox { width:min(640px,100%); max-height:92vh; overflow:auto; display:flex; flex-direction:column; gap:10px; }
+.modalbox label { display:flex; flex-direction:column; gap:4px; font-size:14px; font-weight:600; }
+.modalbox label input, .modalbox label textarea { font-weight:400; }
+.klein { font-size:12px; }
