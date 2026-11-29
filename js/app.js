@@ -1,6 +1,11 @@
 // V-Office – Hauptlogik (Login, SharePoint, KI-Mitarbeiter, Ansichten)
 (function () {
   const C = window.VO_CONFIG;
+  // Noch nicht eingerichtet (Platzhalter in config.js) oder ?demo → Vorschau mit Beispieldaten zeigen
+  if (/^DEINE-/.test(C.clientId) || /^DEINE-/.test(C.tenantId) || new URLSearchParams(location.search).has("demo")) {
+    location.replace("demo/vorschau.html" + location.hash);
+    return;
+  }
   const SCOPES = ["User.Read", "Sites.ReadWrite.All"];
   const LISTS = { aufgaben: "VO_Aufgaben", chat: "VO_Chat", wissen: "VO_Wissen" };
   const STATUS = ["Offen", "In Arbeit", "Zur Freigabe", "Erledigt", "Abgelehnt"];
@@ -388,7 +393,7 @@
     const r = await msal.handleRedirectPromise();
     state.account = (r && r.account) || msal.getAllAccounts()[0];
     if (!state.account) {
-      $("#view").innerHTML = `<div class="login card"><h2>Ein-Facher V-Office</h2><p>Dein virtuelles Büro mit KI-Team.</p><button class="btn pri" id="login">Mit Microsoft anmelden</button></div>`;
+      $("#view").innerHTML = `<div class="login card"><h2>Ein-Facher V-Office</h2><p>Dein virtuelles Büro mit KI-Team.</p><button class="btn pri" id="login">Mit Microsoft anmelden</button><p><a href="demo/vorschau.html">Vorschau ohne Anmeldung ansehen</a></p></div>`;
       $("#login").onclick = () => msal.loginRedirect({ scopes: SCOPES });
       return;
     }
