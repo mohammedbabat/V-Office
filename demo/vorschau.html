@@ -927,7 +927,8 @@ Schreibe so, dass auch Laien es verstehen. Bei Störungen fragst du gezielt nach
   const STIMME = { leitung: ["w", 1.0], sales: ["w", 1.12], marketing: ["m", 0.95], buchhaltung: ["w", 1.2], projekt: ["m", 0.85], support: ["m", 1.05] };
   const meet = { vorlesen: true, freihand: false, rec: null, hoert: false };
   try { meet.vorlesen = localStorage.getItem("vo_vorlesen") !== "0"; } catch (e) {}
-  const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+  // Firefox meldet SpeechRecognition, liefert aber keinen Text → dort Windows-Diktat (Win+H) empfehlen
+  const SR = /firefox/i.test(navigator.userAgent) ? null : (window.SpeechRecognition || window.webkitSpeechRecognition);
 
   function deStimmen() {
     const v = (window.speechSynthesis ? speechSynthesis.getVoices() : []).filter(x => /^de/i.test(x.lang));
@@ -990,8 +991,11 @@ Schreibe so, dass auch Laien es verstehen. Bei Störungen fragst du gezielt nach
       if (!SR || meet.hoert) return;
       const r = new SR(); meet.rec = r; r.lang = "de-DE"; r.interimResults = true; r.continuous = false;
       const basis = $("#msg").value ? $("#msg").value + " " : "";
-      r.onresult = e => { $("#msg").value = basis + [...e.results].map(x => x[0].transcript).join(" "); };
+      let gehoert = false;
+      const wache = setTimeout(() => { if (!gehoert && meet.hoert) { r.abort(); toast("Ich höre nichts an. Prüfe das Mikrofon – oder diktiere mit Windows-Taste + H.", true); } }, 10000);
+      r.onresult = e => { gehoert = true; $("#msg").value = basis + [...e.results].map(x => x[0].transcript).join(" "); };
       r.onstart = () => { meet.hoert = true; $("#mMic")?.classList.add("an"); };
+      r.addEventListener("end", () => clearTimeout(wache));
       r.onend = () => { meet.hoert = false; $("#mMic")?.classList.remove("an"); if ($("#msg") && $("#msg").value.trim()) senden(); };
       r.onerror = ev => { meet.hoert = false; $("#mMic")?.classList.remove("an"); if (ev.error === "not-allowed") toast("Mikrofon nicht erlaubt – bitte im Browser freigeben.", true); };
       r.start();
