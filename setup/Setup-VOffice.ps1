@@ -12,12 +12,13 @@
     Group.ReadWrite.All, Sites.FullControl.All, User.Read.All
 
 .EXAMPLE
-  .\Setup-VOffice.ps1 -TenantId "<Tenant-ID>" -ClientId "<Client-ID>" -ClientSecret "<Secret>" -Owner "mohammed.babat@ein-facher.de"
+  .\Setup-VOffice.ps1 -TenantId "69a7d3e4-6d53-43dd-a016-dc755b1f684b" -ClientId "<Client-ID>" -Owner "mohammed.babat@ein-facher.de"
+  (Das Secret wird danach verdeckt abgefragt.)
 #>
 param(
     [Parameter(Mandatory)] [string] $TenantId,
     [Parameter(Mandatory)] [string] $ClientId,
-    [Parameter(Mandatory)] [string] $ClientSecret,
+    [string] $ClientSecret,
     [Parameter(Mandatory)] [string] $Owner,
     [string] $SpHost      = "6zxkpr.sharepoint.com",
     [string] $SiteAlias   = "ein-facher-v-office",
@@ -27,6 +28,25 @@ param(
 
 $ErrorActionPreference = "Stop"
 
+# ---------- Eingaben prüfen ----------
+$TenantId = $TenantId.Trim().Trim('"', "'", '<', '>')
+$ClientId = $ClientId.Trim().Trim('"', "'", '<', '>')
+$Owner    = $Owner.Trim()
+$guid = [guid]::Empty
+if (-not [guid]::TryParse($TenantId, [ref]$guid)) { throw "TenantId '$TenantId' ist keine gültige ID (Format: xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx)." }
+if (-not [guid]::TryParse($ClientId, [ref]$guid)) { throw "ClientId '$ClientId' ist keine gültige ID. Bitte die 'Anwendungs-ID (Client)' der Setup-App eintragen – keinen Platzhalter." }
+
+if ([string]::IsNullOrWhiteSpace($ClientSecret)) {
+    $sec = Read-Host "Client-Secret (der WERT, nicht die Geheimnis-ID) einfügen" -AsSecureString
+    $ClientSecret = [System.Net.NetworkCredential]::new("", $sec).Password
+}
+$ClientSecret = $ClientSecret.Trim()
+if ([string]::IsNullOrWhiteSpace($ClientSecret)) { throw "Client-Secret ist leer. Tipp: in PowerShell mit Rechtsklick einfügen." }
+if ([guid]::TryParse($ClientSecret, [ref]$guid)) {
+    Write-Warning "Das Secret sieht aus wie eine GUID – das ist vermutlich die 'Geheimnis-ID'. Benötigt wird der 'Wert' (wird nur direkt nach dem Erstellen angezeigt)."
+}
+Write-Host "Tenant: $TenantId | App: $ClientId | Secret: $($ClientSecret.Length) Zeichen" -ForegroundColor DarkGray
+
 # ---------- Token holen ----------
 function Get-GraphToken {
     $body = @{
@@ -35,7 +55,20 @@ function Get-GraphToken {
         scope         = "https://graph.microsoft.com/.default"
         grant_type    = "client_credentials"
     }
-    (Invoke-RestMethod -Method Post -Uri "https://login.microsoftonline.com/$TenantId/oauth2/v2.0/token" -Body $body).access_token
+    try {
+        (Invoke-RestMethod -Method Post -Uri "https://login.microsoftonline.com/$TenantId/oauth2/v2.0/token" -Body $body -ContentType "application/x-www-form-urlencoded").access_token
+    } catch {
+        $msg = "$($_.ErrorDetails.Message) $($_.Exception.Message)"
+        $hinweis = switch -Regex ($msg) {
+            "AADSTS7000215" { "Falsches Secret: bitte den WERT des Geheimnisses verwenden, nicht die Geheimnis-ID."; break }
+            "AADSTS7000222" { "Das Secret ist abgelaufen: in der App-Registrierung ein neues Geheimnis erstellen."; break }
+            "AADSTS700016"  { "Die App (ClientId) wurde in diesem Tenant nicht gefunden: ClientId und TenantId prüfen."; break }
+            "AADSTS90002|AADSTS900023" { "Tenant nicht gefunden: TenantId prüfen."; break }
+            "AADSTS90013|AADSTS900144" { "Ungültige oder leere Eingabe: ClientId/Secret prüfen (keine Platzhalter, keine Leerzeichen)."; break }
+            default { "Anmeldung der App fehlgeschlagen." }
+        }
+        throw "$hinweis`n$msg"
+    }
 }
 $script:Token = Get-GraphToken
 
