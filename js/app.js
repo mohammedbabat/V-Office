@@ -342,7 +342,7 @@
     const senden = async () => {
       const text = $("#msg").value.trim(); if (!text) return;
       $("#msg").value = ""; $("#senden").disabled = true;
-      chat.insertAdjacentHTML("beforeend", `<div class="msg user">${esc(text)}</div><div class="msg assistant typing">${a.name} schreibt …</div>`);
+      chat.insertAdjacentHTML("beforeend", `<div class="msg user pending">${esc(text)}</div><div class="msg assistant typing">${a.name} schreibt …</div>`);
       chat.scrollTop = chat.scrollHeight;
       try {
         const msgs = state.verlauf.map(m => ({ role: m.Rolle, content: m.Inhalt })).concat([{ role: "user", content: text }]);
@@ -350,7 +350,11 @@
         await addItem(LISTS.chat, { Title: a.id + " " + new Date().toISOString(), Agent: a.id, Rolle: "user", Inhalt: text });
         await addItem(LISTS.chat, { Title: a.id + " " + new Date().toISOString(), Agent: a.id, Rolle: "assistant", Inhalt: antwort });
         render();
-      } catch (e) { toast(e.message, true); $(".typing")?.remove(); $("#senden").disabled = false; }
+      } catch (e) {
+        toast(e.message, true);
+        $(".typing")?.remove(); $(".msg.pending")?.remove();
+        $("#msg").value = text; $("#senden").disabled = false;
+      }
     };
     $("#senden").onclick = senden;
     $("#msg").onkeydown = e => { if (e.key === "Enter" && e.ctrlKey) senden(); };
