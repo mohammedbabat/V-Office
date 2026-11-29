@@ -174,8 +174,8 @@ if (-not $OhneStartwissen) {
 Firma: Ein-Facher, IT-Dienstleistungen
 Web: www.ein-facher.de
 E-Mail: info@ein-facher.de (bitte prüfen/anpassen)
-Region: Bergheim, Rhein-Erft-Kreis, Köln und Umgebung, NRW; Remote deutschlandweit
-Motto: IT – ein-facher gemacht
+Region: Remote deutschlandweit; vor Ort Bergheim, Rhein-Erft-Kreis, Köln
+Motto: Microsoft 365 – ein-facher gemacht.
 "@ },
         @{ Title = "Umsatzsteuer"; Bereich = "Buchhaltung"; Inhalt = @"
 Ein-Facher ist Kleinunternehmer nach § 19 UStG. Auf Angeboten und Rechnungen wird keine Umsatzsteuer ausgewiesen.
@@ -191,7 +191,7 @@ On-Premises: Windows Server Installation 690 € · Active Directory einrichten 
 (Preise mit der Rechnungs-App abgleichen, falls geändert.)
 "@ },
         @{ Title = "Zielkunden"; Bereich = "Sales"; Inhalt = @"
-Kleine Unternehmen (1–30 Mitarbeiter) ohne eigene IT: Arztpraxen, Steuerkanzleien, Anwälte, Handwerksbetriebe, Hotels/Gastronomie, Vereine.
+Unternehmen jeder Größe und Branche in ganz Deutschland, die mit Microsoft 365 arbeiten oder umsteigen wollen. Remote deutschlandweit, vor Ort in der Region Köln/Bergheim.
 Typische Probleme: unsichere Passwörter ohne MFA, E-Mails noch bei alten Anbietern, keine Backups, Daten verstreut auf USB-Sticks/PCs, viel Papierkram.
 "@ },
         @{ Title = "Tonfall & Marke"; Bereich = "Marketing"; Inhalt = @"
