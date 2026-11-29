@@ -15,6 +15,14 @@
   const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 
   // ---------- Login (MSAL) ----------
+  window.addEventListener("error", e => {
+    const v = document.getElementById("view");
+    if (v && !v.innerHTML.trim()) v.innerHTML = `<div class="card err">Fehler beim Laden: ${esc(e.message)}</div>`;
+  });
+  if (!window.msalLib || !window.msalLib.PublicClientApplication) {
+    document.getElementById("view").innerHTML = `<div class="card err">Die Microsoft-Login-Bibliothek konnte nicht geladen werden (Internet, Adblocker oder Firmen-Proxy?). Seite neu laden oder <a href="demo/vorschau.html">Vorschau öffnen</a>.</div>`;
+    return;
+  }
   const msal = new msalLib.PublicClientApplication({
     auth: { clientId: C.clientId, authority: "https://login.microsoftonline.com/" + C.tenantId, redirectUri: C.redirectUri },
     cache: { cacheLocation: "localStorage" }
@@ -389,8 +397,14 @@
 
   // ---------- Start ----------
   async function start() {
-    await msal.initialize();
-    const r = await msal.handleRedirectPromise();
+    let r;
+    try {
+      await msal.initialize();
+      r = await msal.handleRedirectPromise();
+    } catch (e) {
+      $("#view").innerHTML = `<div class="card err">Anmeldung fehlgeschlagen: ${esc(e.message)}</div><p><button class="btn pri" onclick="localStorage.clear();location.href=location.pathname">Erneut versuchen</button></p>`;
+      return;
+    }
     state.account = (r && r.account) || msal.getAllAccounts()[0];
     if (!state.account) {
       $("#view").innerHTML = `<div class="login card"><h2>Ein-Facher V-Office</h2><p>Dein virtuelles Büro mit KI-Team.</p><button class="btn pri" id="login">Mit Microsoft anmelden</button><p><a href="demo/vorschau.html">Vorschau ohne Anmeldung ansehen</a></p></div>`;
