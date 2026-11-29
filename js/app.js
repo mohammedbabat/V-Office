@@ -84,7 +84,7 @@
     let url = `/sites/${await rechnungSiteId()}/lists/${encodeURIComponent(name)}/items?expand=fields&$top=999`, out = [];
     while (url) {
       const r = await graph(url);
-      out = out.concat(r.value.map(i => i.fields));
+      out = out.concat(r.value.map(i => Object.assign({ _id: i.id }, i.fields)));
       url = r["@odata.nextLink"] ? r["@odata.nextLink"].replace("https://graph.microsoft.com/v1.0", "") : null;
     }
     rCache[name] = { t: Date.now(), d: out };
@@ -115,6 +115,94 @@
       txt += `\n\n## Rechnungs-App\n(Daten konnten nicht geladen werden: ${String(e.message).slice(0, 200)}. Sag das dem Chef, statt Preise zu raten.)`;
     }
     return txt;
+  }
+
+  // ---------- Entwurf in der Rechnungs-App anlegen (nur Entwurf, nie festschreiben/senden) ----------
+  const isoHeute = () => { const d = new Date(); d.setMinutes(d.getMinutes() - d.getTimezoneOffset()); return d.toISOString().slice(0, 10); };
+  const plusTage = (iso, n) => { const d = new Date(iso + "T12:00:00Z"); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); };
+  const deDatum = iso => iso.split("-").reverse().join(".");
+  const hatBeleg = (agent, text) => !!(agent && agent.beleg && C.rechnungSitePath && /€|EF-\d{3}/.test(String(text || "")));
+
+  async function belegDialog(agent, text) {
+    const typ = agent.beleg;
+    toast(agent.name + " bereitet den " + typ + "sentwurf vor …");
+    let art, kunden, vorschlag;
+    try {
+      [art, kunden] = await Promise.all([rListe("EF_Artikel"), rListe("EF_Kunden")]);
+      const antwort = await askAgent(Object.assign({}, agent, { web: false }), [{ role: "user", content:
+        `Übertrage diesen Text in einen ${typ}sentwurf für die Rechnungs-App.\n\nTEXT:\n${text}\n\n` +
+        `KUNDEN (id | Name | Ort):\n${kunden.map(k => `${k._id} | ${k.Title || ""} | ${k.Ort || ""}`).join("\n") || "(keine)"}\n\n` +
+        `Regeln: Nutze für Positionen möglichst die Artikelnummer aus der Preisliste. Erfinde keine Kunden: passt keiner eindeutig, setze kundeId auf null. ` +
+        `Antworte NUR mit JSON: {"kundeId": "id oder null", "positionen": [{"artikelnummer": "EF-... oder null", "bezeichnung": "...", "beschreibung": "...", "menge": 1, "einheit": "Stk.", "preis": 0}], "notiz": "kurz oder leer"}` }], 3000);
+      vorschlag = JSON.parse(antwort.slice(antwort.indexOf("{"), antwort.lastIndexOf("}") + 1));
+    } catch (e) { return toast("Entwurf konnte nicht vorbereitet werden: " + e.message, true); }
+
+    // Preise IMMER aus der Rechnungs-App, nicht von der KI
+    const pos = (vorschlag.positionen || []).map(p => {
+      const a = p.artikelnummer && art.find(x => String(x.Artikelnummer || "").toLowerCase() === String(p.artikelnummer).toLowerCase());
+      return a ? { Bezeichnung: a.Title, Beschreibung: a.Beschreibung || "", Menge: Number(p.menge) || 1, Einheit: a.Einheit || "Stk.", Preis: Number(a.Preis) || 0, _nr: a.Artikelnummer }
+               : { Bezeichnung: p.bezeichnung || "", Beschreibung: p.beschreibung || "", Menge: Number(p.menge) || 1, Einheit: p.einheit || "Stk.", Preis: Number(p.preis) || 0, _frei: true };
+    });
+    if (!pos.length) pos.push({ Bezeichnung: "", Beschreibung: "", Menge: 1, Einheit: "Stk.", Preis: 0, _frei: true });
+
+    const d = document.createElement("div");
+    d.className = "modal";
+    const zeile = (p, i) => `<tr data-i="${i}"><td>${p._nr ? `<small>${esc(p._nr)}</small><br>` : `<small class="warn">⚠️ freie Position</small><br>`}
+      <input class="pB" value="${esc(p.Bezeichnung)}"></td>
+      <td><input class="pM" type="number" step="0.25" value="${p.Menge}"></td><td><input class="pE" value="${esc(p.Einheit)}"></td>
+      <td><input class="pP" type="number" step="0.01" value="${p.Preis}"></td><td class="pS r"></td><td><button class="btn sm ghost pX">✕</button></td></tr>`;
+    d.innerHTML = `<div class="modalbox card wide">
+      <h3>🧾 ${typ}sentwurf in der Rechnungs-App</h3>
+      <p class="muted">Wird als <b>Entwurf</b> in rechnung.ein-facher.de angelegt. Nummer, Festschreiben und Versand machst du dort selbst.</p>
+      <label>Kunde<select id="bK"><option value="">– noch kein Kunde –</option>${kunden.sort((a, b) => String(a.Title).localeCompare(String(b.Title), "de"))
+        .map(k => `<option value="${k._id}" ${String(k._id) === String(vorschlag.kundeId) ? "selected" : ""}>${esc(k.Title || "")}${k.Ort ? " (" + esc(k.Ort) + ")" : ""}</option>`).join("")}</select></label>
+      <div class="tblwrap"><table class="btab"><thead><tr><th>Position</th><th>Menge</th><th>Einheit</th><th>Preis €</th><th class="r">Gesamt</th><th></th></tr></thead><tbody id="bPos"></tbody></table></div>
+      <button class="btn sm" id="bAdd">+ Position</button>
+      <p class="r"><b>Summe: <span id="bSum"></span></b><br><small class="muted">Gemäß § 19 UStG wird keine Umsatzsteuer berechnet.</small></p>
+      <label>Notiz<textarea id="bNotiz" rows="2">${esc(vorschlag.notiz || "")}</textarea></label>
+      <div class="tact"><button class="btn pri" id="bSave">Entwurf in Rechnungs-App speichern</button><button class="btn" id="bAbbr">Abbrechen</button></div>
+    </div>`;
+    document.body.appendChild(d);
+    const zeichnen = () => {
+      $("#bPos", d).innerHTML = pos.map(zeile).join("");
+      let sum = 0;
+      d.querySelectorAll("#bPos tr").forEach(tr => {
+        const p = pos[+tr.dataset.i];
+        const upd = () => { p.Bezeichnung = $(".pB", tr).value; p.Menge = Number($(".pM", tr).value) || 0; p.Einheit = $(".pE", tr).value; p.Preis = Number($(".pP", tr).value) || 0;
+          $(".pS", tr).textContent = euro(p.Menge * p.Preis); $("#bSum", d).textContent = euro(pos.reduce((s, x) => s + x.Menge * x.Preis, 0)); };
+        tr.querySelectorAll("input").forEach(inp => inp.oninput = upd);
+        $(".pX", tr).onclick = () => { pos.splice(+tr.dataset.i, 1); zeichnen(); };
+        $(".pS", tr).textContent = euro(p.Menge * p.Preis); sum += p.Menge * p.Preis;
+      });
+      $("#bSum", d).textContent = euro(sum);
+    };
+    zeichnen();
+    $("#bAdd", d).onclick = () => { pos.push({ Bezeichnung: "", Beschreibung: "", Menge: 1, Einheit: "Stk.", Preis: 0, _frei: true }); zeichnen(); };
+    $("#bAbbr", d).onclick = () => d.remove();
+    d.onclick = e => { if (e.target === d) d.remove(); };
+    $("#bSave", d).onclick = async () => {
+      const btn = $("#bSave", d); btn.disabled = true; btn.textContent = "Speichere …";
+      try {
+        const k = kunden.find(x => String(x._id) === $("#bK", d).value);
+        const heute = isoHeute();
+        const positionen = pos.filter(p => p.Bezeichnung.trim()).map(p => ({ Bezeichnung: p.Bezeichnung, Beschreibung: p.Beschreibung, Menge: p.Menge, Einheit: p.Einheit, Preis: p.Preis }));
+        const summe = Math.round(positionen.reduce((s, p) => s + p.Menge * p.Preis, 0) * 100) / 100;
+        const notiz = [$("#bNotiz", d).value.trim(), `Entwurf von ${agent.name} (V-Office), ${new Date().toLocaleString("de-DE")}`].filter(Boolean).join("\n");
+        const r = await graph(`/sites/${await rechnungSiteId()}/lists/EF_Belege/items`, { method: "POST", body: { fields: {
+          Title: "Entwurf", Typ: typ, Status: "Entwurf", KundeId: k ? Number(k._id) : 0,
+          KundeJson: JSON.stringify(k ? { Title: k.Title || "", Kundennummer: k.Kundennummer || "", Ansprechpartner: k.Ansprechpartner || "", Strasse: k.Strasse || "",
+            PLZ: k.PLZ || "", Ort: k.Ort || "", Land: k.Land || "", Email: k.Email || "" } : {}),
+          Datum: heute, Faellig: plusTage(heute, typ === "Angebot" ? 30 : 14), Leistungsdatum: typ === "Angebot" ? "" : deDatum(heute),
+          Positionen: JSON.stringify(positionen), Summe: summe, Notiz: notiz, Firma: "ef", UstSatz: 0 } } });
+        delete rCache.EF_Belege;
+        d.remove();
+        toast(typ + "sentwurf angelegt – jetzt in der Rechnungs-App prüfen");
+        window.open("https://rechnung.ein-facher.de/#/beleg/" + r.id, "_blank");
+      } catch (e) {
+        toast(/403|accessDenied/i.test(e.message) ? "Keine Schreibrechte auf der Rechnungs-App-Site." : e.message, true);
+        btn.disabled = false; btn.textContent = "Entwurf in Rechnungs-App speichern";
+      }
+    };
   }
 
   // ---------- KI-Mitarbeiter ----------
@@ -376,7 +464,7 @@
       ${t.Beschreibung ? `<p class="desc">${esc(t.Beschreibung)}</p>` : ""}
       ${t.Feedback ? `<p class="fb">💬 Feedback: ${esc(t.Feedback)}</p>` : ""}
       ${t.Ergebnis ? `<details ${t.Status === "Zur Freigabe" ? "open" : ""}><summary>Ergebnis anzeigen</summary>${md(t.Ergebnis)}
-        <button class="btn sm" data-act="kopieren">📋 Kopieren</button>${hatMail(t.Ergebnis) ? ` <button class="btn sm" data-act="outlook">📧 Als Outlook-Entwurf</button>` : ""}</details>` : ""}
+        <button class="btn sm" data-act="kopieren">📋 Kopieren</button>${hatMail(t.Ergebnis) ? ` <button class="btn sm" data-act="outlook">📧 Als Outlook-Entwurf</button>` : ""}${hatBeleg(a, t.Ergebnis) ? ` <button class="btn sm" data-act="beleg">🧾 Als ${a.beleg}sentwurf</button>` : ""}</details>` : ""}
       <div class="tact">
         ${["Offen", "Abgelehnt"].includes(t.Status) ? `<button class="btn sm pri" data-act="arbeiten">▶️ ${a.name} bearbeiten lassen</button>` : ""}
         ${t.Status === "Zur Freigabe" ? (canApprove(t) ? `<button class="btn sm ok" data-act="freigeben">✅ Freigeben</button><button class="btn sm" data-act="nacharbeit">↩️ Nacharbeiten</button>` : `<span class="muted">⏳ Freigabe durch ${esc(freigeberText(t))}</span>`) : ""}
@@ -390,6 +478,7 @@
       try {
         if (act === "kopieren") { await navigator.clipboard.writeText(t.Ergebnis); return toast("Kopiert"); }
         if (act === "outlook") return outlookDialog(t.Ergebnis);
+        if (act === "beleg") return belegDialog(window.VO_agentById(t.Agent), t.Ergebnis);
         if (act === "loeschen") { if (!confirm("Aufgabe löschen?")) return; await delItem(LISTS.aufgaben, id); }
         if (act === "freigeben") await updItem(LISTS.aufgaben, id, { Status: "Erledigt" });
         if (act === "nacharbeit") {
@@ -459,6 +548,7 @@
           ${verlauf.map((m, i) => `<div class="msg ${m.Rolle}">${m.Rolle === "assistant" ? md(m.Inhalt) +
             `<div class="msgact"><button class="btn sm ghost" data-m="${i}" data-mact="kopieren">📋</button>` +
             (hatMail(m.Inhalt) ? `<button class="btn sm" data-m="${i}" data-mact="outlook">📧 Als Outlook-Entwurf</button>` : "") +
+            (hatBeleg(a, m.Inhalt) ? `<button class="btn sm" data-m="${i}" data-mact="beleg">🧾 Als ${a.beleg}sentwurf</button>` : "") +
             (a.id === "leitung" ? `<button class="btn sm" data-m="${i}" data-mact="aufgaben">📋 Als Aufgaben übernehmen</button>` : "") + `</div>`
             : esc(m.Inhalt)}</div>`).join("") || `<p class="muted">Schreib ${a.name} eine Nachricht.</p>`}
         </div>
@@ -491,6 +581,7 @@
       const m = state.verlauf[+b.dataset.m]; if (!m) return;
       if (b.dataset.mact === "kopieren") { await navigator.clipboard.writeText(m.Inhalt); return toast("Kopiert"); }
       if (b.dataset.mact === "outlook") return outlookDialog(m.Inhalt);
+      if (b.dataset.mact === "beleg") return belegDialog(a, m.Inhalt);
       if (b.dataset.mact === "aufgaben") {
         b.disabled = true; b.textContent = "Clara legt an …";
         try { const n = await aufgabenAnlegen("", m.Inhalt); toast(n + " Aufgaben angelegt"); location.hash = "#/aufgaben"; }

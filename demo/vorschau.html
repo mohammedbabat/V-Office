@@ -109,6 +109,15 @@ a.platz:hover { background:rgba(109,40,217,.08); transform:translateY(-2px); }
 .modalbox label input, .modalbox label textarea { font-weight:400; }
 .klein { font-size:12px; }
 
+/* ---------- Beleg-Dialog ---------- */
+.modalbox.wide { width:min(860px,100%); }
+.btab { width:100%; border-collapse:collapse; font-size:14px; }
+.btab th, .btab td { padding:6px 4px; border-bottom:1px solid var(--rand); text-align:left; vertical-align:bottom; }
+.btab input { padding:6px; }
+.btab td:nth-child(2), .btab td:nth-child(3) { width:80px; } .btab td:nth-child(4) { width:100px; }
+.r { text-align:right; } .warn { color:#b45309; }
+.tblwrap { overflow-x:auto; }
+
 .demo{background:#f97316;color:#fff;text-align:center;padding:6px;font-size:13px}.demo button{font:inherit;margin-left:6px;border:0;border-radius:8px;padding:3px 10px;cursor:pointer}.demo button.on{background:#1f1b2e;color:#fff}</style>
   
 </head>
@@ -164,10 +173,18 @@ a.platz:hover { background:rgba(109,40,217,.08); transform:translateY(-2px); }
       { id: "15", erstellt: t(30), Title: "FAQ: MFA auf dem Handy einrichten", Agent: "support", Prioritaet: "Niedrig", Status: "Erledigt",
         Beschreibung: "Anleitung für Endanwender.", Ergebnis: "1. Microsoft Authenticator installieren …" }
     ],
+    EF_Artikel: [
+      { id: "a1", Artikelnummer: "EF-101", Kategorie: "Microsoft 365", Title: "Microsoft 365 Grundeinrichtung", Einheit: "pausch.", Preis: 390, Beschreibung: "Tenant, Domain, DNS, bis 5 Benutzer" },
+      { id: "a2", Artikelnummer: "EF-102", Kategorie: "Microsoft 365", Title: "M365-Benutzer einrichten", Einheit: "Stk.", Preis: 29 },
+      { id: "a3", Artikelnummer: "EF-103", Kategorie: "Microsoft 365", Title: "E-Mail-Migration pro Postfach", Einheit: "Stk.", Preis: 59 }],
+    EF_Kunden: [{ id: "7", Title: "Praxis Dr. Muster", Ort: "Bergheim", Email: "info@praxis-muster.de" }, { id: "8", Title: "Bäckerei Beispiel", Ort: "Köln" }],
+    EF_Belege: [{ id: "30", Title: "RE-2026-0002", Typ: "Rechnung", Status: "Versendet", KundeJson: "{\"Title\":\"Praxis Dr. Muster\"}", Datum: "2026-11-05", Faellig: "2026-11-19", Summe: 468 }],
     VO_Chat: [
       { id: "21", erstellt: t(1), Agent: "sales", Rolle: "user", Inhalt: "Welche Branchen sollten wir zuerst ansprechen?" },
       { id: "23", erstellt: t(0.8), Agent: "leitung", Rolle: "user", Inhalt: "Ich suche neue Kunden." },
       { id: "24", erstellt: t(0.7), Agent: "leitung", Rolle: "assistant", Inhalt: "## Plan für die nächsten 2 Wochen\n\n| Wer | Aufgabe | Bis |\n|---|---|---|\n| Lena | Erstansprache für Bestandskontakte | 02.12. |\n| Marco | 3 LinkedIn-Beiträge | 04.12. |\n| Jonas | Fragebogen Erstgespräch | 09.12. |\n\n## Nächster Schritt\nSoll ich die Aufgaben anlegen?" },
+      { id: "27", erstellt: t(0.4), Agent: "sales", Rolle: "user", Inhalt: "Angebot für Praxis Dr. Muster, 8 Benutzer" },
+      { id: "28", erstellt: t(0.3), Agent: "sales", Rolle: "assistant", Inhalt: "## Angebot Praxis Dr. Muster\n\n| Nr. | Leistung | Menge | Preis |\n|---|---|---|---|\n| EF-101 | M365 Grundeinrichtung | 1 | 390 € |\n| EF-102 | Benutzer einrichten | 8 | 29 € |\n| EF-103 | E-Mail-Migration | 8 | 59 € |\n\nGemäß § 19 UStG wird keine Umsatzsteuer berechnet." },
       { id: "25", erstellt: t(0.6), Agent: "sales", Rolle: "user", Inhalt: "Schreib eine Mail an info@praxis-muster.de" },
       { id: "26", erstellt: t(0.5), Agent: "sales", Rolle: "assistant", Inhalt: "An: info@praxis-muster.de\nBetreff: Ihre IT – sicher und ein-facher\n\nSehr geehrte Damen und Herren,\n\nvielen Dank für Ihre Anfrage. Gerne zeigen wir Ihnen in einem kostenlosen 20-Minuten-Gespräch, wie Sie Ihre Praxis-E-Mails mit Microsoft 365 absichern.\n\nMit freundlichen Grüßen\nIhr Ein-Facher-Team\n\n## Nächster Schritt\nBitte prüfen und in Outlook senden." },
       { id: "22", erstellt: t(0.9), Agent: "sales", Rolle: "assistant", Inhalt: "Ich würde mit **Arztpraxen** und **Steuerkanzleien** starten:\n- sensible Daten → Sicherheit ist ein starkes Argument\n- meist 3–15 Mitarbeiter, ohne eigene IT\n- passen genau zu unserem M365-Paket\n\n## Nächster Schritt\nSoll ich eine Liste mit 20 Praxen im Rhein-Erft-Kreis als Aufgabe anlegen?" }
@@ -181,6 +198,8 @@ a.platz:hover { background:rgba(109,40,217,.08); transform:translateY(-2px); }
     if (url.includes("functions/v1/voffice-agent")) {
       await new Promise(r => setTimeout(r, 1200));
       const body = JSON.parse(opt.body), last = body.messages[body.messages.length - 1].content;
+      if (last.includes("sentwurf für die Rechnungs-App")) return json({ version: 3, web: false, text: JSON.stringify({ kundeId: "7", positionen: [
+        { artikelnummer: "EF-101", menge: 1 }, { artikelnummer: "EF-102", menge: 8 }, { artikelnummer: "EF-103", menge: 8, preis: 1 }], notiz: "Angebot aus V-Office" }) });
       if (last.includes("Antworte NUR mit JSON")) return json({ text: JSON.stringify([
         { agent: "sales", titel: "Liste mit 20 Zielkunden erstellen", beschreibung: "Arztpraxen und Kanzleien in Bergheim/Kerpen mit Ansprechpartner-Typ.", prioritaet: "Hoch" },
         { agent: "marketing", titel: "Google-Unternehmensprofil-Beitrag", beschreibung: "Beitrag zum Angebot M365 für kleine Firmen.", prioritaet: "Mittel" },
@@ -190,7 +209,7 @@ a.platz:hover { background:rgba(109,40,217,.08); transform:translateY(-2px); }
     if (url.startsWith("https://graph.microsoft.com")) {
       const p = url.replace("https://graph.microsoft.com/v1.0", "");
       if (p === "/me/messages") { alert("Vorschau: In der echten App liegt der Entwurf jetzt in Outlook unter „Entwürfe“."); return json({ id: "m1" }); }
-      const m = p.match(/\/lists\/(VO_\w+)\/items(?:\/(\w+))?/);
+      const m = p.match(/\/lists\/((?:VO|EF)_\w+)\/items(?:\/(\w+))?/);
       if (!m) return json({ id: "demo-site" });
       const list = db[m[1]], id = m[2], meth = opt.method || "GET";
       if (meth === "GET") return json({ value: list.map(i => ({ id: i.id, createdDateTime: i.erstellt, fields: i })) });
@@ -205,6 +224,7 @@ a.platz:hover { background:rgba(109,40,217,.08); transform:translateY(-2px); }
 })();
 </script>
 <script>window.VO_CONFIG = { tenantId: "demo", clientId: "demo", redirectUri: location.href, spHost: "demo", spSitePath: "/sites/demo", agentEndpoint: "https://demo/functions/v1/voffice-agent", firma: "Ein-Facher" };
+window.VO_CONFIG.rechnungSitePath = "/sites/demo-rechnung";
 </script>
 <script>// V-Office – KI-Mitarbeiter von Ein-Facher
 // Jede Rolle hat Namen, Abteilung, Farbe und eine Stellenbeschreibung (System-Prompt).
@@ -228,10 +248,10 @@ sales (Lena, Vertrieb), marketing (Marco), buchhaltung (Sophie), projekt (Jonas,
 Du schreibst außerdem Wochenpläne, Prioritätenlisten und kurze Statusberichte.`
     },
     {
-      id: "sales", name: "Lena", rolle: "Vertrieb (Sales)", farbe: "#ea580c", icon: "🤝", daten: ["preise"], web: true,
+      id: "sales", name: "Lena", rolle: "Vertrieb (Sales)", farbe: "#ea580c", icon: "🤝", daten: ["preise"], beleg: "Angebot", web: true,
       kurz: "Leads, Angebote, Akquise-Mails, Nachfassen",
       prompt: `Deine Rolle: Vertrieb. Du recherchierst Zielkunden-Typen, schreibst Akquise-E-Mails, Angebotstexte, Gesprächsleitfäden für Telefonate und Nachfass-Mails.
-Angebote baust du aus den Artikeln/Preisen im Firmenwissen auf und nennst Positionen mit Menge, Einheit und Preis. Hinweis auf § 19 UStG nicht vergessen.`
+Angebote baust du aus der Preisliste der Rechnungs-App auf: jede Position mit Artikelnummer (EF-…), Menge, Einheit und Preis. Hinweis auf § 19 UStG nicht vergessen. Der Chef kann dein Angebot mit einem Klick als Entwurf in die Rechnungs-App übernehmen.`
     },
     {
       id: "marketing", name: "Marco", rolle: "Marketing", farbe: "#db2777", icon: "📣", web: true,
@@ -240,7 +260,7 @@ Angebote baust du aus den Artikeln/Preisen im Firmenwissen auf und nennst Positi
 Ton: freundlich, verständlich, ohne Fachchinesisch, Motto "IT – ein-facher gemacht". Gib bei Beiträgen passende Hashtags und einen Vorschlag fürs Bildmotiv an.`
     },
     {
-      id: "buchhaltung", name: "Sophie", rolle: "Buchhaltung", farbe: "#059669", icon: "📊", daten: ["preise", "offenePosten"],
+      id: "buchhaltung", name: "Sophie", rolle: "Buchhaltung", farbe: "#059669", icon: "📊", daten: ["preise", "offenePosten"], beleg: "Rechnung",
       kurz: "Belege, Zahlungserinnerungen, Auswertungen, Steuer-Checklisten",
       prompt: `Deine Rolle: Buchhaltung. Du erstellst Zahlungserinnerungen und Mahnungen (freundlich → bestimmt), ordnest Ausgaben Kategorien zu, erstellst Übersichten und Checklisten für EÜR und Steuerberater.
 Ein-Facher ist Kleinunternehmer nach § 19 UStG (keine Umsatzsteuer ausweisen). Du siehst die aktuelle Preisliste und die offenen Rechnungen aus der Rechnungs-App (rechnung.ein-facher.de). Deine Vorgesetzte ist Habiba (Leitung Buchhaltung), sie gibt deine Ergebnisse frei. Du gibst keine verbindliche Steuerberatung; bei Unsicherheit empfiehlst du Rücksprache mit dem Steuerberater.`
@@ -374,7 +394,7 @@ Schreibe so, dass auch Laien es verstehen. Bei Störungen fragst du gezielt nach
     let url = `/sites/${await rechnungSiteId()}/lists/${encodeURIComponent(name)}/items?expand=fields&$top=999`, out = [];
     while (url) {
       const r = await graph(url);
-      out = out.concat(r.value.map(i => i.fields));
+      out = out.concat(r.value.map(i => Object.assign({ _id: i.id }, i.fields)));
       url = r["@odata.nextLink"] ? r["@odata.nextLink"].replace("https://graph.microsoft.com/v1.0", "") : null;
     }
     rCache[name] = { t: Date.now(), d: out };
@@ -405,6 +425,94 @@ Schreibe so, dass auch Laien es verstehen. Bei Störungen fragst du gezielt nach
       txt += `\n\n## Rechnungs-App\n(Daten konnten nicht geladen werden: ${String(e.message).slice(0, 200)}. Sag das dem Chef, statt Preise zu raten.)`;
     }
     return txt;
+  }
+
+  // ---------- Entwurf in der Rechnungs-App anlegen (nur Entwurf, nie festschreiben/senden) ----------
+  const isoHeute = () => { const d = new Date(); d.setMinutes(d.getMinutes() - d.getTimezoneOffset()); return d.toISOString().slice(0, 10); };
+  const plusTage = (iso, n) => { const d = new Date(iso + "T12:00:00Z"); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); };
+  const deDatum = iso => iso.split("-").reverse().join(".");
+  const hatBeleg = (agent, text) => !!(agent && agent.beleg && C.rechnungSitePath && /€|EF-\d{3}/.test(String(text || "")));
+
+  async function belegDialog(agent, text) {
+    const typ = agent.beleg;
+    toast(agent.name + " bereitet den " + typ + "sentwurf vor …");
+    let art, kunden, vorschlag;
+    try {
+      [art, kunden] = await Promise.all([rListe("EF_Artikel"), rListe("EF_Kunden")]);
+      const antwort = await askAgent(Object.assign({}, agent, { web: false }), [{ role: "user", content:
+        `Übertrage diesen Text in einen ${typ}sentwurf für die Rechnungs-App.\n\nTEXT:\n${text}\n\n` +
+        `KUNDEN (id | Name | Ort):\n${kunden.map(k => `${k._id} | ${k.Title || ""} | ${k.Ort || ""}`).join("\n") || "(keine)"}\n\n` +
+        `Regeln: Nutze für Positionen möglichst die Artikelnummer aus der Preisliste. Erfinde keine Kunden: passt keiner eindeutig, setze kundeId auf null. ` +
+        `Antworte NUR mit JSON: {"kundeId": "id oder null", "positionen": [{"artikelnummer": "EF-... oder null", "bezeichnung": "...", "beschreibung": "...", "menge": 1, "einheit": "Stk.", "preis": 0}], "notiz": "kurz oder leer"}` }], 3000);
+      vorschlag = JSON.parse(antwort.slice(antwort.indexOf("{"), antwort.lastIndexOf("}") + 1));
+    } catch (e) { return toast("Entwurf konnte nicht vorbereitet werden: " + e.message, true); }
+
+    // Preise IMMER aus der Rechnungs-App, nicht von der KI
+    const pos = (vorschlag.positionen || []).map(p => {
+      const a = p.artikelnummer && art.find(x => String(x.Artikelnummer || "").toLowerCase() === String(p.artikelnummer).toLowerCase());
+      return a ? { Bezeichnung: a.Title, Beschreibung: a.Beschreibung || "", Menge: Number(p.menge) || 1, Einheit: a.Einheit || "Stk.", Preis: Number(a.Preis) || 0, _nr: a.Artikelnummer }
+               : { Bezeichnung: p.bezeichnung || "", Beschreibung: p.beschreibung || "", Menge: Number(p.menge) || 1, Einheit: p.einheit || "Stk.", Preis: Number(p.preis) || 0, _frei: true };
+    });
+    if (!pos.length) pos.push({ Bezeichnung: "", Beschreibung: "", Menge: 1, Einheit: "Stk.", Preis: 0, _frei: true });
+
+    const d = document.createElement("div");
+    d.className = "modal";
+    const zeile = (p, i) => `<tr data-i="${i}"><td>${p._nr ? `<small>${esc(p._nr)}</small><br>` : `<small class="warn">⚠️ freie Position</small><br>`}
+      <input class="pB" value="${esc(p.Bezeichnung)}"></td>
+      <td><input class="pM" type="number" step="0.25" value="${p.Menge}"></td><td><input class="pE" value="${esc(p.Einheit)}"></td>
+      <td><input class="pP" type="number" step="0.01" value="${p.Preis}"></td><td class="pS r"></td><td><button class="btn sm ghost pX">✕</button></td></tr>`;
+    d.innerHTML = `<div class="modalbox card wide">
+      <h3>🧾 ${typ}sentwurf in der Rechnungs-App</h3>
+      <p class="muted">Wird als <b>Entwurf</b> in rechnung.ein-facher.de angelegt. Nummer, Festschreiben und Versand machst du dort selbst.</p>
+      <label>Kunde<select id="bK"><option value="">– noch kein Kunde –</option>${kunden.sort((a, b) => String(a.Title).localeCompare(String(b.Title), "de"))
+        .map(k => `<option value="${k._id}" ${String(k._id) === String(vorschlag.kundeId) ? "selected" : ""}>${esc(k.Title || "")}${k.Ort ? " (" + esc(k.Ort) + ")" : ""}</option>`).join("")}</select></label>
+      <div class="tblwrap"><table class="btab"><thead><tr><th>Position</th><th>Menge</th><th>Einheit</th><th>Preis €</th><th class="r">Gesamt</th><th></th></tr></thead><tbody id="bPos"></tbody></table></div>
+      <button class="btn sm" id="bAdd">+ Position</button>
+      <p class="r"><b>Summe: <span id="bSum"></span></b><br><small class="muted">Gemäß § 19 UStG wird keine Umsatzsteuer berechnet.</small></p>
+      <label>Notiz<textarea id="bNotiz" rows="2">${esc(vorschlag.notiz || "")}</textarea></label>
+      <div class="tact"><button class="btn pri" id="bSave">Entwurf in Rechnungs-App speichern</button><button class="btn" id="bAbbr">Abbrechen</button></div>
+    </div>`;
+    document.body.appendChild(d);
+    const zeichnen = () => {
+      $("#bPos", d).innerHTML = pos.map(zeile).join("");
+      let sum = 0;
+      d.querySelectorAll("#bPos tr").forEach(tr => {
+        const p = pos[+tr.dataset.i];
+        const upd = () => { p.Bezeichnung = $(".pB", tr).value; p.Menge = Number($(".pM", tr).value) || 0; p.Einheit = $(".pE", tr).value; p.Preis = Number($(".pP", tr).value) || 0;
+          $(".pS", tr).textContent = euro(p.Menge * p.Preis); $("#bSum", d).textContent = euro(pos.reduce((s, x) => s + x.Menge * x.Preis, 0)); };
+        tr.querySelectorAll("input").forEach(inp => inp.oninput = upd);
+        $(".pX", tr).onclick = () => { pos.splice(+tr.dataset.i, 1); zeichnen(); };
+        $(".pS", tr).textContent = euro(p.Menge * p.Preis); sum += p.Menge * p.Preis;
+      });
+      $("#bSum", d).textContent = euro(sum);
+    };
+    zeichnen();
+    $("#bAdd", d).onclick = () => { pos.push({ Bezeichnung: "", Beschreibung: "", Menge: 1, Einheit: "Stk.", Preis: 0, _frei: true }); zeichnen(); };
+    $("#bAbbr", d).onclick = () => d.remove();
+    d.onclick = e => { if (e.target === d) d.remove(); };
+    $("#bSave", d).onclick = async () => {
+      const btn = $("#bSave", d); btn.disabled = true; btn.textContent = "Speichere …";
+      try {
+        const k = kunden.find(x => String(x._id) === $("#bK", d).value);
+        const heute = isoHeute();
+        const positionen = pos.filter(p => p.Bezeichnung.trim()).map(p => ({ Bezeichnung: p.Bezeichnung, Beschreibung: p.Beschreibung, Menge: p.Menge, Einheit: p.Einheit, Preis: p.Preis }));
+        const summe = Math.round(positionen.reduce((s, p) => s + p.Menge * p.Preis, 0) * 100) / 100;
+        const notiz = [$("#bNotiz", d).value.trim(), `Entwurf von ${agent.name} (V-Office), ${new Date().toLocaleString("de-DE")}`].filter(Boolean).join("\n");
+        const r = await graph(`/sites/${await rechnungSiteId()}/lists/EF_Belege/items`, { method: "POST", body: { fields: {
+          Title: "Entwurf", Typ: typ, Status: "Entwurf", KundeId: k ? Number(k._id) : 0,
+          KundeJson: JSON.stringify(k ? { Title: k.Title || "", Kundennummer: k.Kundennummer || "", Ansprechpartner: k.Ansprechpartner || "", Strasse: k.Strasse || "",
+            PLZ: k.PLZ || "", Ort: k.Ort || "", Land: k.Land || "", Email: k.Email || "" } : {}),
+          Datum: heute, Faellig: plusTage(heute, typ === "Angebot" ? 30 : 14), Leistungsdatum: typ === "Angebot" ? "" : deDatum(heute),
+          Positionen: JSON.stringify(positionen), Summe: summe, Notiz: notiz, Firma: "ef", UstSatz: 0 } } });
+        delete rCache.EF_Belege;
+        d.remove();
+        toast(typ + "sentwurf angelegt – jetzt in der Rechnungs-App prüfen");
+        window.open("https://rechnung.ein-facher.de/#/beleg/" + r.id, "_blank");
+      } catch (e) {
+        toast(/403|accessDenied/i.test(e.message) ? "Keine Schreibrechte auf der Rechnungs-App-Site." : e.message, true);
+        btn.disabled = false; btn.textContent = "Entwurf in Rechnungs-App speichern";
+      }
+    };
   }
 
   // ---------- KI-Mitarbeiter ----------
@@ -666,7 +774,7 @@ Schreibe so, dass auch Laien es verstehen. Bei Störungen fragst du gezielt nach
       ${t.Beschreibung ? `<p class="desc">${esc(t.Beschreibung)}</p>` : ""}
       ${t.Feedback ? `<p class="fb">💬 Feedback: ${esc(t.Feedback)}</p>` : ""}
       ${t.Ergebnis ? `<details ${t.Status === "Zur Freigabe" ? "open" : ""}><summary>Ergebnis anzeigen</summary>${md(t.Ergebnis)}
-        <button class="btn sm" data-act="kopieren">📋 Kopieren</button>${hatMail(t.Ergebnis) ? ` <button class="btn sm" data-act="outlook">📧 Als Outlook-Entwurf</button>` : ""}</details>` : ""}
+        <button class="btn sm" data-act="kopieren">📋 Kopieren</button>${hatMail(t.Ergebnis) ? ` <button class="btn sm" data-act="outlook">📧 Als Outlook-Entwurf</button>` : ""}${hatBeleg(a, t.Ergebnis) ? ` <button class="btn sm" data-act="beleg">🧾 Als ${a.beleg}sentwurf</button>` : ""}</details>` : ""}
       <div class="tact">
         ${["Offen", "Abgelehnt"].includes(t.Status) ? `<button class="btn sm pri" data-act="arbeiten">▶️ ${a.name} bearbeiten lassen</button>` : ""}
         ${t.Status === "Zur Freigabe" ? (canApprove(t) ? `<button class="btn sm ok" data-act="freigeben">✅ Freigeben</button><button class="btn sm" data-act="nacharbeit">↩️ Nacharbeiten</button>` : `<span class="muted">⏳ Freigabe durch ${esc(freigeberText(t))}</span>`) : ""}
@@ -680,6 +788,7 @@ Schreibe so, dass auch Laien es verstehen. Bei Störungen fragst du gezielt nach
       try {
         if (act === "kopieren") { await navigator.clipboard.writeText(t.Ergebnis); return toast("Kopiert"); }
         if (act === "outlook") return outlookDialog(t.Ergebnis);
+        if (act === "beleg") return belegDialog(window.VO_agentById(t.Agent), t.Ergebnis);
         if (act === "loeschen") { if (!confirm("Aufgabe löschen?")) return; await delItem(LISTS.aufgaben, id); }
         if (act === "freigeben") await updItem(LISTS.aufgaben, id, { Status: "Erledigt" });
         if (act === "nacharbeit") {
@@ -749,6 +858,7 @@ Schreibe so, dass auch Laien es verstehen. Bei Störungen fragst du gezielt nach
           ${verlauf.map((m, i) => `<div class="msg ${m.Rolle}">${m.Rolle === "assistant" ? md(m.Inhalt) +
             `<div class="msgact"><button class="btn sm ghost" data-m="${i}" data-mact="kopieren">📋</button>` +
             (hatMail(m.Inhalt) ? `<button class="btn sm" data-m="${i}" data-mact="outlook">📧 Als Outlook-Entwurf</button>` : "") +
+            (hatBeleg(a, m.Inhalt) ? `<button class="btn sm" data-m="${i}" data-mact="beleg">🧾 Als ${a.beleg}sentwurf</button>` : "") +
             (a.id === "leitung" ? `<button class="btn sm" data-m="${i}" data-mact="aufgaben">📋 Als Aufgaben übernehmen</button>` : "") + `</div>`
             : esc(m.Inhalt)}</div>`).join("") || `<p class="muted">Schreib ${a.name} eine Nachricht.</p>`}
         </div>
@@ -781,6 +891,7 @@ Schreibe so, dass auch Laien es verstehen. Bei Störungen fragst du gezielt nach
       const m = state.verlauf[+b.dataset.m]; if (!m) return;
       if (b.dataset.mact === "kopieren") { await navigator.clipboard.writeText(m.Inhalt); return toast("Kopiert"); }
       if (b.dataset.mact === "outlook") return outlookDialog(m.Inhalt);
+      if (b.dataset.mact === "beleg") return belegDialog(a, m.Inhalt);
       if (b.dataset.mact === "aufgaben") {
         b.disabled = true; b.textContent = "Clara legt an …";
         try { const n = await aufgabenAnlegen("", m.Inhalt); toast(n + " Aufgaben angelegt"); location.hash = "#/aufgaben"; }

@@ -100,3 +100,12 @@ a.platz:hover { background:rgba(109,40,217,.08); transform:translateY(-2px); }
 .modalbox label { display:flex; flex-direction:column; gap:4px; font-size:14px; font-weight:600; }
 .modalbox label input, .modalbox label textarea { font-weight:400; }
 .klein { font-size:12px; }
+
+/* ---------- Beleg-Dialog ---------- */
+.modalbox.wide { width:min(860px,100%); }
+.btab { width:100%; border-collapse:collapse; font-size:14px; }
+.btab th, .btab td { padding:6px 4px; border-bottom:1px solid var(--rand); text-align:left; vertical-align:bottom; }
+.btab input { padding:6px; }
+.btab td:nth-child(2), .btab td:nth-child(3) { width:80px; } .btab td:nth-child(4) { width:100px; }
+.r { text-align:right; } .warn { color:#b45309; }
+.tblwrap { overflow-x:auto; }
