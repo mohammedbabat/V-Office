@@ -644,7 +644,7 @@ Schreibe so, dass auch Laien es verstehen. Bei Störungen fragst du gezielt nach
           if (t.Ergebnis && t.Feedback) auftrag += `\n\nDein bisheriges Ergebnis:\n${t.Ergebnis}\n\nFeedback (bitte überarbeiten):\n${t.Feedback}`;
           auftrag += `\n\nLiefere das fertige Arbeitsergebnis. Am Ende: Abschnitt "Rückfragen" (falls nötig) und "Nächster Schritt".`;
           try {
-            const erg = await askAgent(a, [{ role: "user", content: auftrag }], 6000);
+            const erg = await askAgent(a, [{ role: "user", content: auftrag }], 12000);
             await updItem(LISTS.aufgaben, id, { Status: "Zur Freigabe", Ergebnis: erg });
             toast(a.name + " ist fertig – bitte prüfen");
           } catch (e) { await updItem(LISTS.aufgaben, id, { Status: "Offen" }); throw e; }

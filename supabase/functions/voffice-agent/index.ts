@@ -69,7 +69,7 @@ Deno.serve(async (req) => {
     .filter((m) => (m.role === "user" || m.role === "assistant") && typeof m.content === "string" && m.content.trim())
     .slice(-40);
   if (!messages.length || messages[messages.length - 1].role !== "user") return antwort({ error: "Keine Nachricht" }, 400);
-  const maxTokens = Math.min(Math.max(Number(body.max_tokens) || 4000, 256), 8000);
+  const maxTokens = Math.min(Math.max(Number(body.max_tokens) || 4000, 256), 16000);
   const system = String(body.system || "").slice(0, 60000);
 
   // 3) Claude aufrufen (mit Websuche, falls gewünscht; bei Nicht-Unterstützung schrittweise ohne)
@@ -81,9 +81,10 @@ Deno.serve(async (req) => {
     res = await claude(system, messages, maxTokens, stufe);
   }
 
-  // Bei langen Recherchen pausiert die API (pause_turn) → bis zu 3× fortsetzen
+  // Bei langen Recherchen pausiert die API (pause_turn) → fortsetzen.
+  // Bei Längenlimit (max_tokens) → bis zu 2× "weiterschreiben" lassen.
   const verlauf = [...messages];
-  let runden = 0;
+  let runden = 0, weiter = 0, abgeschnitten = false;
   const bloecke: Block[] = [];
   let usageIn = 0, usageOut = 0, suchen = 0;
   while (res.ok) {
@@ -92,8 +93,16 @@ Deno.serve(async (req) => {
     usageIn += d.usage?.input_tokens || 0;
     usageOut += d.usage?.output_tokens || 0;
     suchen += d.usage?.server_tool_use?.web_search_requests || 0;
-    if (d.stop_reason !== "pause_turn" || ++runden > 3) break;
-    verlauf.push({ role: "assistant", content: d.content });
+    if (d.stop_reason === "pause_turn" && ++runden <= 3) {
+      verlauf.push({ role: "assistant", content: d.content });
+    } else if (d.stop_reason === "max_tokens" && weiter < 2) {
+      weiter++;
+      verlauf.push({ role: "assistant", content: d.content });
+      verlauf.push({ role: "user", content: "Deine Antwort wurde wegen des Längenlimits abgeschnitten. Schreibe exakt an der Stelle weiter, an der du aufgehört hast – ohne Wiederholung, ohne Einleitung." });
+    } else {
+      abgeschnitten = d.stop_reason === "max_tokens";
+      break;
+    }
     res = await claude(system, verlauf, maxTokens, stufe);
   }
   if (!res.ok) {
@@ -103,6 +112,7 @@ Deno.serve(async (req) => {
 
   // 4) Text zusammensetzen + Quellen anhängen
   let text = bloecke.filter((c) => c.type === "text").map((c) => c.text || "").join("");
+  if (abgeschnitten) text += "\n\n> ⚠️ Die Antwort war zu lang und wurde abgeschnitten. Bitte die Aufgabe kleiner aufteilen.";
   const quellen = new Map<string, string>();
   for (const c of bloecke) for (const z of c.citations || []) if (z.url && !quellen.has(z.url)) quellen.set(z.url, z.title || z.url);
   if (quellen.size && !/Quellen\s*:?\s*\n/i.test(text.slice(-2000))) {
