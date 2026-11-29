@@ -75,7 +75,7 @@
   // ---------- KI-Mitarbeiter ----------
   function systemPrompt(agent) {
     const wissen = state.wissen.map(w => `### ${w.Title}${w.Bereich ? " (" + w.Bereich + ")" : ""}\n${w.Inhalt || ""}`).join("\n\n");
-    return `${window.VO_BASIS_PROMPT}\n\nDein Name: ${agent.name}. ${agent.prompt}\n\nHeutiges Datum: ${new Date().toLocaleDateString("de-DE")}\n\n## Firmenwissen\n${wissen || "(noch leer)"}`;
+    return `${window.VO_BASIS_PROMPT}\n- ${agent.web ? window.VO_WEB_JA : window.VO_WEB_NEIN}\n\nDein Name: ${agent.name}. ${agent.prompt}\n\nHeutiges Datum: ${new Date().toLocaleDateString("de-DE")}\n\n## Firmenwissen\n${wissen || "(noch leer)"}`;
   }
 
   async function askAgent(agent, messages, maxTokens) {
@@ -85,7 +85,7 @@
       res = await fetch(C.agentEndpoint, {
         method: "POST",
         headers: { Authorization: "Bearer " + tok, "Content-Type": "application/json" },
-        body: JSON.stringify({ system: systemPrompt(agent), messages, max_tokens: maxTokens || 4000 })
+        body: JSON.stringify({ system: systemPrompt(agent), messages, max_tokens: maxTokens || 4000, web: !!agent.web })
       });
     } catch (e) {
       throw new Error("KI nicht erreichbar – ist die Supabase-Funktion 'voffice-agent' bereitgestellt und VO_ORIGIN richtig gesetzt?");
