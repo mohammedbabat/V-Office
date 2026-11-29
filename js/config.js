@@ -6,6 +6,7 @@ window.VO_CONFIG = {
   redirectUri: window.location.origin + window.location.pathname,
   spHost: "6zxkpr.sharepoint.com",        // SharePoint-Host von ein-facher.de
   spSitePath: "/sites/ein-facher-v-office",
+  rechnungSitePath: "/sites/ein-facher-Rechnung-system",   // Rechnungs-App (rechnung.ein-facher.de): Artikel & Belege
   agentEndpoint: "https://kystliugkxbhcnftfpxr.supabase.co/functions/v1/voffice-agent",
   firma: "Ein-Facher"
 };

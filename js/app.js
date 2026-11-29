@@ -72,10 +72,55 @@
   const updItem = async (list, id, fields) => graph(`/sites/${await siteId()}/lists/${list}/items/${id}/fields`, { method: "PATCH", body: fields });
   const delItem = async (list, id) => graph(`/sites/${await siteId()}/lists/${list}/items/${id}`, { method: "DELETE" });
 
+  // ---------- Daten aus der Rechnungs-App (rechnung.ein-facher.de) ----------
+  const rCache = {};
+  async function rechnungSiteId() {
+    if (!state.rSiteId) state.rSiteId = (await graph(`/sites/${C.spHost}:${C.rechnungSitePath}`)).id;
+    return state.rSiteId;
+  }
+  async function rListe(name) {
+    const c = rCache[name];
+    if (c && Date.now() - c.t < 5 * 60 * 1000) return c.d;
+    let url = `/sites/${await rechnungSiteId()}/lists/${encodeURIComponent(name)}/items?expand=fields&$top=999`, out = [];
+    while (url) {
+      const r = await graph(url);
+      out = out.concat(r.value.map(i => i.fields));
+      url = r["@odata.nextLink"] ? r["@odata.nextLink"].replace("https://graph.microsoft.com/v1.0", "") : null;
+    }
+    rCache[name] = { t: Date.now(), d: out };
+    return out;
+  }
+  const euro = n => (Number(n) || 0).toLocaleString("de-DE", { style: "currency", currency: "EUR" });
+  async function rechnungsDaten(agent) {
+    if (!agent.daten || !C.rechnungSitePath) return "";
+    let txt = "";
+    try {
+      if (agent.daten.includes("preise")) {
+        const art = (await rListe("EF_Artikel")).sort((a, b) => String(a.Artikelnummer || "").localeCompare(String(b.Artikelnummer || ""), "de", { numeric: true }));
+        txt += "\n\n## Aktuelle Preisliste (aus der Rechnungs-App – maßgeblich, geht vor dem Firmenwissen)\n| Nr. | Kategorie | Leistung | Einheit | Preis |\n|---|---|---|---|---|\n" +
+          art.map(a => `| ${a.Artikelnummer || ""} | ${a.Kategorie || ""} | ${a.Title || ""}${a.Beschreibung ? " – " + String(a.Beschreibung).replace(/\s+/g, " ").slice(0, 140) : ""} | ${a.Einheit || ""} | ${euro(a.Preis)} |`).join("\n");
+      }
+      if (agent.daten.includes("offenePosten")) {
+        const heute = new Date().toISOString().slice(0, 10);
+        const belege = (await rListe("EF_Belege")).filter(b => b.Typ === "Rechnung" && ["Offen", "Versendet"].includes(b.Status));
+        const kunde = b => { try { const k = JSON.parse(b.KundeJson || "{}"); return k.Title || k.Name || k.Firma || ""; } catch (e) { return ""; } };
+        txt += `\n\n## Offene Rechnungen (aus der Rechnungs-App, Stand ${new Date().toLocaleDateString("de-DE")})\n` + (belege.length
+          ? "| Nummer | Firma | Kunde | Datum | Fällig | Betrag | Status |\n|---|---|---|---|---|---|---|\n" +
+            belege.sort((a, b) => String(a.Faellig || "").localeCompare(String(b.Faellig || ""))).map(b =>
+              `| ${b.Title} | ${b.Firma || "Ein-Facher"} | ${kunde(b)} | ${b.Datum || ""} | ${b.Faellig || ""} | ${euro(b.Summe)} | ${b.Faellig && b.Faellig < heute ? "ÜBERFÄLLIG" : b.Status} |`).join("\n") +
+            `\nSumme offen: ${euro(belege.reduce((s, b) => s + (Number(b.Summe) || 0), 0))}`
+          : "Keine offenen Rechnungen.");
+      }
+    } catch (e) {
+      txt += `\n\n## Rechnungs-App\n(Daten konnten nicht geladen werden: ${String(e.message).slice(0, 200)}. Sag das dem Chef, statt Preise zu raten.)`;
+    }
+    return txt;
+  }
+
   // ---------- KI-Mitarbeiter ----------
-  function systemPrompt(agent) {
+  function systemPrompt(agent, zusatz = "") {
     const wissen = state.wissen.map(w => `### ${w.Title}${w.Bereich ? " (" + w.Bereich + ")" : ""}\n${w.Inhalt || ""}`).join("\n\n");
-    return `${window.VO_BASIS_PROMPT}\n- ${agent.web ? window.VO_WEB_JA : window.VO_WEB_NEIN}\n\nDein Name: ${agent.name}. ${agent.prompt}\n\nHeutiges Datum: ${new Date().toLocaleDateString("de-DE")}\n\n## Firmenwissen\n${wissen || "(noch leer)"}`;
+    return `${window.VO_BASIS_PROMPT}\n- ${agent.web ? window.VO_WEB_JA : window.VO_WEB_NEIN}\n\nDein Name: ${agent.name}. ${agent.prompt}\n\nHeutiges Datum: ${new Date().toLocaleDateString("de-DE")}\n\n## Firmenwissen\n${wissen || "(noch leer)"}${zusatz}`;
   }
 
   async function askAgent(agent, messages, maxTokens) {
@@ -85,7 +130,7 @@
       res = await fetch(C.agentEndpoint, {
         method: "POST",
         headers: { Authorization: "Bearer " + tok, "Content-Type": "application/json" },
-        body: JSON.stringify({ system: systemPrompt(agent), messages, max_tokens: maxTokens || 4000, web: !!agent.web })
+        body: JSON.stringify({ system: systemPrompt(agent, await rechnungsDaten(agent)), messages, max_tokens: maxTokens || 4000, web: !!agent.web })
       });
     } catch (e) {
       throw new Error("KI nicht erreichbar – ist die Supabase-Funktion 'voffice-agent' bereitgestellt und VO_ORIGIN richtig gesetzt?");
