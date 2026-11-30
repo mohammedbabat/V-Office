@@ -16,7 +16,8 @@
 param(
     [string]   $Benutzer   = "habiba.masoud@ein-facher.de",
     [string[]] $GruppenAlias = @("ein-facher-v-office", "ein-facher-Rechnung-system"),
-    [string]   $SpHost     = "6zxkpr.sharepoint.com"
+    [string]   $SpHost     = "6zxkpr.sharepoint.com",
+    [string]   $TenantId   = "69a7d3e4-6d53-43dd-a016-dc755b1f684b"   # Ein-Facher
 )
 
 $ErrorActionPreference = "Stop"
@@ -27,9 +28,25 @@ if (-not (Get-Module -ListAvailable Microsoft.Graph.Groups)) {
     Install-Module Microsoft.Graph -Scope CurrentUser -Force -AllowClobber
 }
 Import-Module Microsoft.Graph.Groups, Microsoft.Graph.Users, Microsoft.Graph.Sites -ErrorAction Stop
-Connect-MgGraph -Scopes "Group.ReadWrite.All", "User.Read.All", "Sites.Read.All" -NoWelcome
+# Immer frisch und fest im Ein-Facher-Tenant anmelden (nicht mit einem anderen, zwischengespeicherten Konto)
+Disconnect-MgGraph -ErrorAction SilentlyContinue | Out-Null
+Connect-MgGraph -TenantId $TenantId -Scopes "Group.ReadWrite.All", "User.Read.All", "Sites.Read.All" -NoWelcome
+$ctx = Get-MgContext
+Write-Host "Angemeldet als $($ctx.Account) im Tenant $($ctx.TenantId)" -ForegroundColor DarkGray
+if ($ctx.TenantId -ne $TenantId) { throw "Falscher Tenant ($($ctx.TenantId)). Bitte mit mohammed.babat@ein-facher.de anmelden." }
 
-$user = Get-MgUser -UserId $Benutzer -ErrorAction Stop
+$user = $null
+try { $user = Get-MgUser -UserId $Benutzer -ErrorAction Stop } catch { }
+if (-not $user) {
+    # Fallback: nach Mail/Anzeigename suchen (z. B. wenn der Anmeldename anders lautet)
+    $kurz = ($Benutzer -split "@")[0].Split(".")[0]
+    $treffer = Get-MgUser -Filter "startswith(displayName,'$kurz') or startswith(mail,'$kurz') or startswith(userPrincipalName,'$kurz')" -ConsistencyLevel eventual -CountVariable n -All
+    if (-not $treffer) { throw "Benutzer '$Benutzer' gibt es in diesem Tenant nicht. Bitte im Microsoft 365 Admin Center prüfen, wie ihr Konto heißt." }
+    Write-Host "Gefundene Konten:" -ForegroundColor Yellow
+    $treffer | ForEach-Object { Write-Host "  - $($_.DisplayName)  <$($_.UserPrincipalName)>" }
+    if (@($treffer).Count -ne 1) { throw "Mehrere Treffer – bitte Skript mit -Benutzer '<genauer Anmeldename>' erneut starten." }
+    $user = @($treffer)[0]
+}
 Write-Host "Benutzer: $($user.DisplayName) <$($user.UserPrincipalName)>" -ForegroundColor Cyan
 
 function Find-Gruppe([string]$Alias) {
