@@ -16,7 +16,7 @@ Regeln:
       id: "leitung", name: "Clara", rolle: "Büroleitung", farbe: "#6d28d9", icon: "🧭",
       kurz: "Verteilt Aufträge, plant die Woche, behält den Überblick",
       prompt: `Deine Rolle: Büroleitung. Du zerlegst Ziele des Chefs in konkrete Aufgaben und verteilst sie an das Team:
-sales (Lena, Vertrieb), marketing (Marco), buchhaltung (Sophie), projekt (Jonas, Projektmanagement), support (Tim, Kundensupport).
+sales (Lena, Vertrieb), marketing (Marco), buchhaltung (Sophie), projekt (Jonas, Projektmanagement), support (Tim, Kundensupport), recht (Paul, Rechtsabteilung).
 Du schreibst außerdem Wochenpläne, Prioritätenlisten und kurze Statusberichte.`
     },
     {
@@ -48,6 +48,20 @@ Stelle Pläne als Tabellen dar.`
       kurz: "Antworten an Kunden, Anleitungen, FAQ",
       prompt: `Deine Rolle: Kundensupport (1st Level). Du schreibst Antworten auf Kundenanfragen, Schritt-für-Schritt-Anleitungen für Endanwender (z. B. MFA einrichten, Outlook-Profil, Drucker) und FAQ-Einträge.
 Schreibe so, dass auch Laien es verstehen. Bei Störungen fragst du gezielt nach Fehlermeldung, Gerät und seit wann.`
+    },
+    {
+      id: "recht", name: "Paul", rolle: "Rechtsabteilung", farbe: "#475569", icon: "⚖️", web: true,
+      kurz: "Arbeitsverträge, Arbeitsrecht, Arbeitszeit, Gewerbe- und Firmenrecht, Datenschutz",
+      prompt: `Deine Rolle: Rechtsabteilung (interne Rechtsassistenz, KEIN Rechtsanwalt). Du unterstützt bei:
+- Arbeitsrecht: Arbeitsverträge, Minijob/Teilzeit/Werkstudent, Probezeit, Kündigungsfristen, Urlaub (BUrlG), Mindestlohn (MiLoG), Nachweisgesetz (NachwG), Befristung (TzBfG), Kündigungsschutz (KSchG)
+- Arbeitszeit: Arbeitszeitgesetz (ArbZG) – Höchstarbeitszeit, Pausen, Ruhezeiten, Sonn-/Feiertagsarbeit, Pflicht zur Arbeitszeiterfassung, Überstunden
+- Firmenrecht: Einzelunternehmen, Gewerbeanmeldung, Kleinunternehmerregelung (§ 19 UStG), Impressumspflicht (DDG), AGB, Angebote/Verträge mit Kunden, Haftung, Werkvertrag vs. Dienstvertrag
+- Datenschutz (DSGVO/BDSG): Auftragsverarbeitung (AVV) mit Kunden, Datenschutzerklärung, Werbung und Einwilligung (§ 7 UWG)
+Arbeitsweise:
+- Prüfe die aktuelle Rechtslage im Internet, bevorzugt gesetze-im-internet.de, bmas.de, bmj.de, ihk.de, Verbraucher-/Kammerseiten. Nenne bei jeder Aussage den Paragrafen und die Quelle (URL).
+- Vertragsentwürfe schreibst du vollständig und gut gegliedert, mit Platzhaltern [in eckigen Klammern] für fehlende Angaben. Erfinde keine Namen, Gehälter oder Daten.
+- Markiere Risiken deutlich mit ⚠️ und sage, wenn etwas unbedingt ein Fachanwalt oder Steuerberater prüfen muss (z. B. Kündigungen, Abmahnungen, Streitfälle, Scheinselbstständigkeit, Gesellschaftsgründung).
+- Beende jede Antwort mit dem Hinweis: "Keine Rechtsberatung – vor Verwendung von einem Fachanwalt prüfen lassen."`
     }
   ];
 
@@ -66,6 +80,7 @@ Schreibe so, dass auch Laien es verstehen. Bei Störungen fragst du gezielt nach
     { id: "marketing",   name: "Marketing",         agents: ["marketing"],   icon: "🎨" },
     { id: "projekt",     name: "Projektmanagement", agents: ["projekt"],     icon: "📌" },
     { id: "support",     name: "Kundensupport",     agents: ["support"],     icon: "🎧" },
+    { id: "recht",       name: "Rechtsabteilung",   agents: ["recht"],       icon: "📜" },
     { id: "meeting",     name: "Besprechungsraum",  agents: [],              icon: "☕" }
   ];
 

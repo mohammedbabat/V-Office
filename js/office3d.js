@@ -164,23 +164,26 @@ function render(container, daten) {
 
   daten.raeume.forEach((r, i) => {
     const col = i % COLS, row = Math.floor(i / COLS);
-    const cx = -GES_B / 2 + RAUM_B * (col + 0.5), cz = -GES_T / 2 + RAUM_T * (row + 0.5);
+    // letzte Reihe: wenige Räume werden breiter, damit keine Lücke bleibt
+    const inReihe = Math.min(COLS, daten.raeume.length - row * COLS);
+    const RB = GES_B / inReihe;
+    const cx = -GES_B / 2 + RB * (col + 0.5), cz = -GES_T / 2 + RAUM_T * (row + 0.5);
     const raum = new THREE.Group(); raum.position.set(cx, 0, cz); scene.add(raum);
 
     // Boden (Holz hell, Rand in Abteilungsfarbe)
-    const boden = box(RAUM_B - 0.1, 0.04, RAUM_T - 0.1, mat(r.id === "meeting" ? "#e7e5e4" : "#f5e6d3", { roughness: 0.85 }));
+    const boden = box(RB - 0.1, 0.04, RAUM_T - 0.1, mat(r.id === "meeting" ? "#e7e5e4" : "#f5e6d3", { roughness: 0.85 }));
     boden.position.y = 0.0; raum.add(boden);
-    const teppich = box(RAUM_B - 1.6, 0.02, RAUM_T - 1.8, mat(r.farbe, { roughness: 1, transparent: true, opacity: 0.18 }));
+    const teppich = box(RB - 1.6, 0.02, RAUM_T - 1.8, mat(r.farbe, { roughness: 1, transparent: true, opacity: 0.18 }));
     teppich.position.set(0, 0.05, 0.2); teppich.receiveShadow = true; raum.add(teppich);
 
     // Wände: hinten und links (+ rechts/vorn am Rand), vorne niedrig für freie Sicht
-    const hinten = box(RAUM_B, WAND_H, 0.15, wandMat); hinten.position.set(0, WAND_H / 2, -RAUM_T / 2); raum.add(hinten);
-    const streifen = box(RAUM_B, 0.18, 0.17, mat(r.farbe)); streifen.position.set(0, WAND_H - 0.09, -RAUM_T / 2); raum.add(streifen);
-    const links = box(0.15, WAND_H, RAUM_T, wandMat); links.position.set(-RAUM_B / 2, WAND_H / 2, 0); raum.add(links);
-    if (col === COLS - 1) { const re = box(0.15, WAND_H, RAUM_T, wandMat); re.position.set(RAUM_B / 2, WAND_H / 2, 0); raum.add(re); }
+    const hinten = box(RB, WAND_H, 0.15, wandMat); hinten.position.set(0, WAND_H / 2, -RAUM_T / 2); raum.add(hinten);
+    const streifen = box(RB, 0.18, 0.17, mat(r.farbe)); streifen.position.set(0, WAND_H - 0.09, -RAUM_T / 2); raum.add(streifen);
+    const links = box(0.15, WAND_H, RAUM_T, wandMat); links.position.set(-RB / 2, WAND_H / 2, 0); raum.add(links);
+    if (col === inReihe - 1) { const re = box(0.15, WAND_H, RAUM_T, wandMat); re.position.set(RB / 2, WAND_H / 2, 0); raum.add(re); }
     // vordere Glaswand mit Tür-Lücke
     const glas = new THREE.MeshStandardMaterial({ color: "#bae6fd", transparent: true, opacity: 0.25, roughness: 0.1 });
-    for (const [x, w] of [[-RAUM_B / 2 + 1.5, 3], [RAUM_B / 2 - 1.25, 2.5]]) {
+    for (const [x, w] of [[-RB / 2 + 1.5, 3], [RB / 2 - 1.25, 2.5]]) {
       const g = new THREE.Mesh(new THREE.BoxGeometry(w, 0.5, 0.06), glas); g.position.set(x, 0.25, RAUM_T / 2); raum.add(g);
     }
 
@@ -189,7 +192,7 @@ function render(container, daten) {
     schild.position.set(0, WAND_H + 0.55, -RAUM_T / 2 + 0.1); raum.add(schild);
 
     // Deko
-    const pf = pflanze(); pf.position.set(RAUM_B / 2 - 0.6, 0, -RAUM_T / 2 + 0.6); raum.add(pf);
+    const pf = pflanze(); pf.position.set(RB / 2 - 0.6, 0, -RAUM_T / 2 + 0.6); raum.add(pf);
 
     if (r.meeting) {
       const m = besprechung(r.meeting.text, r.meeting.href); m.position.z = 0.3; raum.add(m); klickbar.push(m);

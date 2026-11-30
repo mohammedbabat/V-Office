@@ -352,7 +352,7 @@
       (plan ? `Hier ist dein Plan:\n\n${plan}\n\nÜbernimm genau die Aufgaben aus diesem Plan (gleiche Zuständigen, Inhalte und Fristen).`
             : `Ziel vom Chef: ${ziel}\n\nZerlege das Ziel in 3–8 konkrete Aufgaben für das Team.`) +
       ` Heute ist ${heute}. Antworte NUR mit JSON in dieser Form:\n` +
-      `[{"agent":"sales|marketing|buchhaltung|projekt|support","titel":"kurz","beschreibung":"was genau zu liefern ist","prioritaet":"Hoch|Mittel|Niedrig","faellig":"YYYY-MM-DD oder leer"}]` }], 4000);
+      `[{"agent":"sales|marketing|buchhaltung|projekt|support|recht","titel":"kurz","beschreibung":"was genau zu liefern ist","prioritaet":"Hoch|Mittel|Niedrig","faellig":"YYYY-MM-DD oder leer"}]` }], 4000);
     const json = JSON.parse(txt.slice(txt.indexOf("["), txt.lastIndexOf("]") + 1));
     for (const t of json) {
       const f = { Title: t.titel, Agent: window.VO_agentById(t.agent).id, Beschreibung: t.beschreibung,
@@ -598,7 +598,7 @@
   };
 
   // ---------- Meeting-Raum: sprechen, zuhören, Protokoll ----------
-  const STIMME = { leitung: ["w", 1.0], sales: ["w", 1.12], marketing: ["m", 0.95], buchhaltung: ["w", 1.2], projekt: ["m", 0.85], support: ["m", 1.05] };
+  const STIMME = { leitung: ["w", 1.0], sales: ["w", 1.12], marketing: ["m", 0.95], buchhaltung: ["w", 1.2], projekt: ["m", 0.85], support: ["m", 1.05], recht: ["m", 0.75] };
   const meet = { vorlesen: true, freihand: false, rec: null, hoert: false };
   try { meet.vorlesen = localStorage.getItem("vo_vorlesen") !== "0"; } catch (e) {}
   // Firefox meldet SpeechRecognition, liefert aber keinen Text → dort Windows-Diktat (Win+H) empfehlen
