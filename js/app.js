@@ -429,13 +429,24 @@
     });
     const box3d = $("#office3d");
     if (box3d) {
+      const auf2d = grund => {
+        console.warn("3D nicht verfügbar:", grund);
+        box3d.outerHTML = `<p class="muted klein">3D ist auf diesem Gerät gerade nicht verfügbar – hier die 2D-Ansicht. (Tipp: andere Browser-Tabs schließen.)</p><div class="grundriss">${window.VO_RAEUME.map(raum).join("")}</div>`;
+      };
+      const webglOk = () => { try { const c = document.createElement("canvas"); const gl = c.getContext("webgl2") || c.getContext("webgl"); if (!gl) return false; gl.getExtension("WEBGL_lose_context")?.loseContext(); return true; } catch (e) { return false; } };
       const starten = () => {
         if (!document.body.contains(box3d)) return;
+        if (!webglOk()) return auf2d("kein WebGL");
         $(".lade3d", box3d)?.remove();
-        state.cleanup3d = window.VO_Office3D.render(box3d, {
-          raeume: window.VO_RAEUME.map(raumDaten),
-          onClick: href => { location.hash = href; }
-        });
+        try {
+          state.cleanup3d = window.VO_Office3D.render(box3d, {
+            raeume: window.VO_RAEUME.map(raumDaten),
+            onClick: href => { location.hash = href; }
+          });
+        } catch (e) {
+          box3d.querySelectorAll("canvas").forEach(c => c.remove());
+          auf2d(e.message);
+        }
       };
       if (window.VO_Office3D) starten();
       else {
