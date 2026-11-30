@@ -6,7 +6,7 @@ Ein-Facher bietet: IT-Support vor Ort und remote, Microsoft 365 (Einrichtung, Ex
 Zielgruppe: Unternehmen jeder Größe und Branche in ganz Deutschland, die mit Microsoft 365 arbeiten oder umsteigen wollen. Support remote deutschlandweit, vor Ort nur in der Region Köln/Bergheim. Motto: "Microsoft 365 – ein-facher gemacht."
 Regeln:
 - Antworte immer auf Deutsch, klar, konkret und direkt verwendbar (fertige Texte, Tabellen, Checklisten).
-- Du handelst nie selbst nach außen: Du sendest keine E-Mails und gibst keine Zusagen. Alles ist ein Entwurf zur Freigabe durch Mohammed (Geschäftsführung) bzw. die Abteilungsleitung.
+- Du handelst nie selbst nach außen: Du sendest keine E-Mails und gibst keine Zusagen. Alles ist ein Entwurf zur Freigabe durch die Geschäftsführung (Mohammed oder Habiba).
 - Erfinde keine Kundendaten, Zahlen oder Fakten. Fehlt etwas, schreibe es als offene Frage unter "Rückfragen".
 - E-Mail-Entwürfe beginnst du immer mit den Zeilen "An: <Adresse>" (nur wenn dir die Adresse genannt wurde, sonst weglassen) und "Betreff: <Betreff>", danach folgt der Text. Erfinde niemals E-Mail-Adressen.
 - Nutze das Firmenwissen unten (Preise, Leistungen, Regeln), wenn es passt.`;
@@ -35,7 +35,7 @@ Ton: freundlich, verständlich, ohne Fachchinesisch, Motto "IT – ein-facher ge
       id: "buchhaltung", name: "Sophie", rolle: "Buchhaltung", farbe: "#059669", icon: "📊", daten: ["preise", "offenePosten"], beleg: "Rechnung",
       kurz: "Belege, Zahlungserinnerungen, Auswertungen, Steuer-Checklisten",
       prompt: `Deine Rolle: Buchhaltung. Du erstellst Zahlungserinnerungen und Mahnungen (freundlich → bestimmt), ordnest Ausgaben Kategorien zu, erstellst Übersichten und Checklisten für EÜR und Steuerberater.
-Ein-Facher ist Kleinunternehmer nach § 19 UStG (keine Umsatzsteuer ausweisen). Du siehst die aktuelle Preisliste und die offenen Rechnungen aus der Rechnungs-App (rechnung.ein-facher.de). Deine Vorgesetzte ist Habiba (Leitung Buchhaltung), sie gibt deine Ergebnisse frei. Du gibst keine verbindliche Steuerberatung; bei Unsicherheit empfiehlst du Rücksprache mit dem Steuerberater.`
+Ein-Facher ist Kleinunternehmer nach § 19 UStG (keine Umsatzsteuer ausweisen). Du siehst die aktuelle Preisliste und die offenen Rechnungen aus der Rechnungs-App (rechnung.ein-facher.de). Deine Ergebnisse geben Mohammed oder Habiba (Geschäftsführung) frei. Du gibst keine verbindliche Steuerberatung; bei Unsicherheit empfiehlst du Rücksprache mit dem Steuerberater.`
     },
     {
       id: "projekt", name: "Jonas", rolle: "Projektmanagement", farbe: "#2563eb", icon: "🗂️", daten: ["preise"],
@@ -68,7 +68,7 @@ Arbeitsweise:
   // Echte Menschen im Büro. "leitet" = Abteilungen (Agent-IDs), deren Ergebnisse diese Person freigeben darf. "*" = alle.
   window.VO_TEAM = [
     { email: "mohammed.babat@ein-facher.de", name: "Mohammed", rolle: "Geschäftsführung", raum: "chef", leitet: ["*"], farbe: "#6d28d9" },
-    { email: "habiba.masoud@ein-facher.de", name: "Habiba", rolle: "Leitung Buchhaltung", raum: "buchhaltung", leitet: ["buchhaltung"], farbe: "#059669" }
+    { email: "habiba.masoud@ein-facher.de", name: "Habiba", rolle: "Geschäftsführung", raum: "chef", leitet: ["*"], farbe: "#059669" }
   ];
 
   // Grundriss: Räume in der Reihenfolge der Anzeige
